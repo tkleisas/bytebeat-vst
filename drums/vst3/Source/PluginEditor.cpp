@@ -195,6 +195,7 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
     configureLabel(panLabel_, "Pan");
     configureLabel(tuneLabel_, "Tune");
     configureLabel(decayLabel_, "Decay");
+    configureLabel(startLabel_, "Start");
     configureLabel(aLabel_, "Macro A");
     configureLabel(bLabel_, "Macro B");
     configureLabel(cLabel_, "Macro C");
@@ -203,6 +204,10 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
     configureLabel(toneLabel_, "Tone");
     configureLabel(driveLabel_, "Drive");
     configureLabel(noteBaseLabel_, "Note Base");
+    configureLabel(lfoModeLabel_, "LFO Mode");
+    configureLabel(lfoShapeLabel_, "LFO Shape");
+    configureLabel(lfoRateLabel_, "LFO Rate");
+    configureLabel(lfoDepthLabel_, "LFO Depth");
     configureLabel(helpLabel_, "Pads: MIDI 36-51  ·  .bb formulas in Folder  ·  click a pad to preview");
 
     helpLabel_.setJustificationType(juce::Justification::centredLeft);
@@ -210,8 +215,9 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
     addAndMakeVisible(helpLabel_);
 
     for (auto* l : { &formulaLabel_, &chokeLabel_, &modeLabel_, &levelLabel_, &panLabel_,
-                     &tuneLabel_, &decayLabel_, &aLabel_, &bLabel_, &cLabel_, &dLabel_,
-                     &volumeLabel_, &toneLabel_, &driveLabel_, &noteBaseLabel_ })
+                     &tuneLabel_, &decayLabel_, &startLabel_, &aLabel_, &bLabel_, &cLabel_, &dLabel_,
+                     &volumeLabel_, &toneLabel_, &driveLabel_, &noteBaseLabel_,
+                     &lfoModeLabel_, &lfoShapeLabel_, &lfoRateLabel_, &lfoDepthLabel_ })
         addAndMakeVisible(*l);
 
     const auto names = proc.bank().names();
@@ -224,7 +230,9 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
 
     chokeBox_.addItemList({ "Off", "1", "2", "3", "4" }, 1);
     modeBox_.addItemList({ "One-shot", "Hold" }, 1);
-    for (auto* c : { &chokeBox_, &modeBox_ })
+    lfoModeBox_.addItemList({ "Off", "Start", "Cont" }, 1);
+    lfoShapeBox_.addItemList({ "Sine", "Tri", "Saw", "Square", "Random" }, 1);
+    for (auto* c : { &chokeBox_, &modeBox_, &lfoModeBox_, &lfoShapeBox_ })
     {
         c->setColour(juce::ComboBox::backgroundColourId, kPanel2);
         c->setColour(juce::ComboBox::textColourId, kText);
@@ -232,8 +240,8 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
         addAndMakeVisible(*c);
     }
 
-    for (auto* s : { &level_, &pan_, &tune_, &decay_, &macroA_, &macroB_, &macroC_, &macroD_,
-                     &volume_, &tone_, &drive_, &noteBase_ })
+    for (auto* s : { &level_, &pan_, &tune_, &decay_, &start_, &macroA_, &macroB_, &macroC_, &macroD_,
+                     &volume_, &tone_, &drive_, &noteBase_, &lfoRate_, &lfoDepth_ })
     {
         configureKnob(*s);
         addAndMakeVisible(*s);
@@ -248,6 +256,14 @@ BytebeatDrumsAudioProcessorEditor::BytebeatDrumsAudioProcessorEditor(BytebeatDru
         state, bbdvst::pid::masterDrive, drive_);
     noteBaseAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         state, bbdvst::pid::noteBase, noteBase_);
+    lfoRateAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        state, bbdvst::pid::lfoRate, lfoRate_);
+    lfoDepthAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        state, bbdvst::pid::lfoDepth, lfoDepth_);
+    lfoModeAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        state, bbdvst::pid::lfoMode, lfoModeBox_);
+    lfoShapeAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
+        state, bbdvst::pid::lfoShape, lfoShapeBox_);
 
     padGrid_ = std::make_unique<DrumPadGrid>(proc);
     padGrid_->onPad = [this](int pad)
@@ -304,6 +320,7 @@ void BytebeatDrumsAudioProcessorEditor::rebuildPadControls()
     panAtt_.reset();
     tuneAtt_.reset();
     decayAtt_.reset();
+    startAtt_.reset();
     aAtt_.reset();
     bAtt_.reset();
     cAtt_.reset();
@@ -323,6 +340,8 @@ void BytebeatDrumsAudioProcessorEditor::rebuildPadControls()
         state, id(bbdvst::kTune), tune_);
     decayAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         state, id(bbdvst::kDecay), decay_);
+    startAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+        state, bbdvst::padStartParamId(selectedPad_), start_);
     aAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
         state, id(bbdvst::kMacroA), macroA_);
     bAtt_ = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
@@ -472,13 +491,14 @@ void BytebeatDrumsAudioProcessorEditor::resized()
         s.setBounds(x, y + 16, w, h - 16);
     };
 
-    const int colW = right.getWidth() / 4;
+    const int colW = right.getWidth() / 5;
     const int x0 = right.getX();
 
     placeKnob(level_, levelLabel_, x0, right.getY() + 4, colW, 96);
     placeKnob(pan_, panLabel_, x0 + colW, right.getY() + 4, colW, 96);
     placeKnob(tune_, tuneLabel_, x0 + colW * 2, right.getY() + 4, colW, 96);
     placeKnob(decay_, decayLabel_, x0 + colW * 3, right.getY() + 4, colW, 96);
+    placeKnob(start_, startLabel_, x0 + colW * 4, right.getY() + 4, colW, 96);
 
     placeKnob(macroA_, aLabel_, x0, right.getY() + 108, colW, 96);
     placeKnob(macroB_, bLabel_, x0 + colW, right.getY() + 108, colW, 96);
@@ -497,5 +517,13 @@ void BytebeatDrumsAudioProcessorEditor::resized()
     placeKnob(drive_, driveLabel_, x0 + colW * 2, masterY, colW, 96);
     placeKnob(noteBase_, noteBaseLabel_, x0 + colW * 3, masterY, colW, 96);
 
-    helpLabel_.setBounds(x0, masterY + 104, right.getWidth(), 22);
+    int lfoY = masterY + 108;
+    placeKnob(lfoRate_, lfoRateLabel_, x0, lfoY, colW, 84);
+    placeKnob(lfoDepth_, lfoDepthLabel_, x0 + colW, lfoY, colW, 84);
+    lfoModeLabel_.setBounds(x0 + colW * 2, lfoY, colW, 16);
+    lfoModeBox_.setBounds(x0 + colW * 2, lfoY + 18, colW - 8, 28);
+    lfoShapeLabel_.setBounds(x0 + colW * 3, lfoY, colW, 16);
+    lfoShapeBox_.setBounds(x0 + colW * 3, lfoY + 18, colW - 8, 28);
+
+    helpLabel_.setBounds(x0, lfoY + 96, right.getWidth(), 22);
 }

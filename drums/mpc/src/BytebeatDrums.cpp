@@ -34,6 +34,7 @@
 
 #include "BytebeatCompile.h"
 #include "BytebeatEngine.h"
+#include "BytebeatLfo.h"
 #include "DrumKits.h"
 #include "FormulaLibrary.h"
 
@@ -43,7 +44,15 @@ namespace
 constexpr int kPads = 16;
 constexpr int kPadFields = 11;
 constexpr int kPadBase = 5;
-constexpr int kNumParams = kPadBase + kPads * kPadFields + 3;
+constexpr int kPadParamCount = kPadBase + kPads * kPadFields;    // 181
+constexpr int kLegacyParams = kPadParamCount + 3;                 // 184, old layout
+constexpr int kPadStartBase = kLegacyParams;                    // 184
+constexpr int kLfoMode = kPadStartBase + kPads;                 // 200
+constexpr int kLfoShape = kLfoMode + 1;
+constexpr int kLfoRate = kLfoShape + 1;
+constexpr int kLfoDepth = kLfoRate + 1;
+constexpr int kNumParams = kLfoDepth + 1;                       // 204
+constexpr int kUserKitParams = (kPadBase + kPads * kPadFields) + kPads + 4; // 201
 constexpr int kMaxUserFormulas = 32;
 constexpr int kMaxNameLength = 64;
 constexpr int kTempBlock = 8192;
@@ -66,6 +75,26 @@ enum PadField
 constexpr int padParam(int pad, int field)
 {
     return kPadBase + pad * kPadFields + field;
+}
+
+constexpr int padStartParam(int pad)
+{
+    return kPadStartBase + pad;
+}
+
+constexpr int userKitIndex(int param)
+{
+    if (param < kPadParamCount) return param;
+    if (param >= kPadStartBase && param < kNumParams)
+        return kPadParamCount + (param - kPadStartBase);
+    return -1;
+}
+
+int64_t secondsToTicks(float seconds, double clockRate)
+{
+    if (!(seconds > 0.0f) || !(clockRate > 0.0) || !std::isfinite(clockRate)) return 0;
+    const double ticks = (double)seconds * clockRate;
+    return ticks <= 0.0 ? 0 : (int64_t)std::llround(ticks);
 }
 
 enum ParamIndex
@@ -227,6 +256,20 @@ public:
         addParam(boolParam("kit_load", "Load Kit", false));
         addParam(boolParam("kit_save", "Save Kit", false));
 
+        for (int p = 0; p < kPads; ++p)
+        {
+            char id[32];
+            char name[24];
+            std::snprintf(id, sizeof(id), "p%d_start", p + 1);
+            std::snprintf(name, sizeof(name), "P%d Start", p + 1);
+            addParam(floatParam(id, name, 0.0f, 30.0f, 0.0f, "s", 2));
+        }
+        addParam(choiceParam("lfo_mode", "LFO Mode", { "Off", "Start", "Cont" }, 0));
+        addParam(choiceParam("lfo_shape", "LFO Shape",
+                             { "Sine", "Tri", "Saw", "Square", "Random" }, 0));
+        addParam(logParam("lfo_rate", "LFO Rate", 0.01f, 20.0f, 1.0f, "Hz", 2));
+        addParam(floatParam("lfo_depth", "LFO Depth", 0.0f, 30.0f, 0.0f, "s", 2));
+
         if (numParams() != kNumParams)
             mpc::log("BytebeatDrums: parameter count mismatch (%d vs %d)", numParams(), (int)kNumParams);
 
@@ -244,6 +287,7 @@ public:
         tempL_.assign((size_t)kTempBlock, 0.0f);
         tempR_.assign((size_t)kTempBlock, 0.0f);
         chokeStep_ = 1.0f / (0.005f * (float)sampleRate_);
+        lfo_.prepare(sampleRate_);
 
         for (int p = 0; p < kPads; ++p)
         {
@@ -266,6 +310,7 @@ public:
         }
         lastKitLoad_ = getBool(kKitLoad);
         lastKitSave_ = getBool(kKitSave);
+        lfo_.reset();
     }
 
     void process(mpc::ProcessContext& ctx) override
@@ -277,6 +322,8 @@ public:
 
         const int n = ctx.numFrames;
 
+        lfo_.setRate(get(kLfoRate));
+        lfo_.setShape(getInt(kLfoShape));
         handleKitActions();
 
         for (int p = 0; p < kPads; ++p)
@@ -310,6 +357,8 @@ public:
             if (outR != nullptr)
                 outR[i] = softClip(outR[i] * master);
         }
+
+        lfo_.advance(n);
     }
 
     bool formatValue(int index, float plainValue, std::string& out) override
@@ -355,7 +404,7 @@ private:
         info.name         = "Bytebeat Drums";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', 'D');
-        info.version      = 100;
+        info.version      = 200;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -468,6 +517,14 @@ private:
         s.releaseMs = get(padParam(pad, kDecay));
         s.resetOnNote = true;
         s.oneShotSamples = mode == 0 ? std::max(1, (int)(0.002 * sampleRate_)) : 0;
+
+        const int lfoMode = getInt(kLfoMode);
+        s.startTicks = secondsToTicks(get(padStartParam(pad)), s.clockRate);
+        s.lfoStart = lfoMode == 1;
+        s.lfoContinuous = lfoMode == 2;
+        s.lfoOffsetTicks = lfoMode == 0 ? 0.0
+                                        : lfo_.value() * (double)get(kLfoDepth) * s.clockRate;
+        s.jumpToStartOnPad = false;
 
         s.macro[0] = get(padParam(pad, kMacroA)) * 0.01f;
         s.macro[1] = get(padParam(pad, kMacroB)) * 0.01f;
@@ -688,8 +745,15 @@ private:
         if (!factoryKits_.empty())
         {
             for (auto& user : userKits_)
+            {
                 for (int i = 0; i < (int)kKit; ++i)
                     user[(size_t)i].store(factoryKits_[0][(size_t)i], std::memory_order_relaxed);
+                for (int p = kPadStartBase; p < kNumParams; ++p)
+                {
+                    const int i = userKitIndex(p);
+                    user[(size_t)i].store(factoryKits_[0][(size_t)p], std::memory_order_relaxed);
+                }
+            }
         }
     }
 
@@ -713,15 +777,21 @@ private:
         if (index >= 0 && index < (int)factoryKits_.size())
         {
             const auto& values = factoryKits_[(size_t)index];
-            const int count = std::min((int)values.size(), (int)kKit);
-            for (int i = 0; i < count; ++i)
-                set(i, values[(size_t)i]);
+            for (int p = 0; p < kNumParams; ++p)
+            {
+                if (p < kKit || (p >= kPadStartBase && p < kNumParams))
+                    set(p, values[(size_t)p]);
+            }
         }
         else if (index >= 6 && index < 10)
         {
             const auto& values = userKits_[(size_t)(index - 6)];
-            for (int i = 0; i < (int)kKit; ++i)
-                set(i, values[(size_t)i].load(std::memory_order_relaxed));
+            for (int p = 0; p < kNumParams; ++p)
+            {
+                const int i = userKitIndex(p);
+                if (i >= 0)
+                    set(p, values[(size_t)i].load(std::memory_order_relaxed));
+            }
         }
     }
 
@@ -730,8 +800,12 @@ private:
         const int selected = getInt(kKit);
         const int slot = (selected >= 6 && selected <= 9) ? selected - 6 : 0;
 
-        for (int i = 0; i < (int)kKit; ++i)
-            userKits_[(size_t)slot][(size_t)i].store(get(i), std::memory_order_relaxed);
+        for (int p = 0; p < kNumParams; ++p)
+        {
+            const int i = userKitIndex(p);
+            if (i >= 0)
+                userKits_[(size_t)slot][(size_t)i].store(get(p), std::memory_order_relaxed);
+        }
 
         if (selected < 6 || selected > 9)
             set(kKit, 6.0f); // reveal the slot that just received the sound
@@ -739,20 +813,20 @@ private:
 
     void saveExtraState(std::vector<uint8_t>& out) override
     {
-        constexpr int n = (int)kKit; // params 0..180, excluding kit/action params
+        constexpr size_t n = (size_t)kUserKitParams;
         const size_t base = out.size();
-        const size_t total = 8 + (size_t)n * 4u * 4u;
+        const size_t total = 8 + n * 4u * 4u;
         out.resize(base + total);
         uint8_t* p = out.data() + base;
-        std::memcpy(p, "BDK1", 4);
-        p[4] = 1; p[5] = 0; p[6] = 0; p[7] = 0;
+        std::memcpy(p, "BDK2", 4);
+        p[4] = 2; p[5] = 0; p[6] = 0; p[7] = 0;
 
         size_t off = 8;
         for (int u = 0; u < 4; ++u)
         {
-            for (int i = 0; i < n; ++i)
+            for (size_t i = 0; i < n; ++i)
             {
-                const float v = userKits_[(size_t)u][(size_t)i].load(std::memory_order_relaxed);
+                const float v = userKits_[(size_t)u][i].load(std::memory_order_relaxed);
                 uint32_t bits = 0;
                 std::memcpy(&bits, &v, 4);
                 p[off++] = (uint8_t)(bits & 0xff);
@@ -765,21 +839,29 @@ private:
 
     void loadExtraState(const uint8_t* data, size_t size) override
     {
-        constexpr int n = (int)kKit;
-        if (data == nullptr || size < 8 + (size_t)n * 4u * 4u) return;
-        if (std::memcmp(data, "BDK1", 4) != 0 || data[4] != 1) return;
+        if (data == nullptr || size < 8 + (size_t)kKit * 4u * 4u) return;
+
+        size_t n = 0;
+        if (std::memcmp(data, "BDK2", 4) == 0 && data[4] == 2)
+            n = (size_t)kUserKitParams;
+        else if (std::memcmp(data, "BDK1", 4) == 0 && data[4] == 1)
+            n = (size_t)kKit;
+        else
+            return;
+
+        if (size < 8 + n * 4u * 4u) return;
 
         size_t off = 8;
         for (int u = 0; u < 4; ++u)
         {
-            for (int i = 0; i < n; ++i)
+            for (size_t i = 0; i < n; ++i)
             {
                 const uint32_t bits = (uint32_t)data[off] | ((uint32_t)data[off + 1] << 8)
                                     | ((uint32_t)data[off + 2] << 16) | ((uint32_t)data[off + 3] << 24);
                 off += 4;
                 float v = 0.0f;
                 std::memcpy(&v, &bits, 4);
-                userKits_[(size_t)u][(size_t)i].store(v, std::memory_order_relaxed);
+                userKits_[(size_t)u][i].store(v, std::memory_order_relaxed);
             }
         }
     }
@@ -788,7 +870,8 @@ private:
     std::vector<std::string> formulaNames_;
     FormulaEntry fallback_;
     std::vector<std::vector<float>> factoryKits_;
-    std::array<std::array<std::atomic<float>, (size_t)kKit>, 4> userKits_ {};
+    std::array<std::array<std::atomic<float>, (size_t)kUserKitParams>, 4> userKits_ {};
+    bytebeat::Lfo lfo_;
     bool lastKitLoad_ = false;
     bool lastKitSave_ = false;
     Pad pads_[kPads];

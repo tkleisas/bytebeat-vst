@@ -49,24 +49,29 @@ private:
     juce::Label formulaLabel_;
     juce::Label chokeLabel_;
     juce::Label modeLabel_;
-    juce::Label levelLabel_, panLabel_, tuneLabel_, decayLabel_;
+    juce::Label levelLabel_, panLabel_, tuneLabel_, decayLabel_, startLabel_;
     juce::Label aLabel_, bLabel_, cLabel_, dLabel_;
     juce::Label volumeLabel_, toneLabel_, driveLabel_, noteBaseLabel_;
+    juce::Label lfoModeLabel_, lfoShapeLabel_, lfoRateLabel_, lfoDepthLabel_;
     juce::Label helpLabel_;
 
     juce::ComboBox formulaBox_;
     juce::ComboBox chokeBox_;
     juce::ComboBox modeBox_;
+    juce::ComboBox lfoModeBox_, lfoShapeBox_;
 
-    juce::Slider level_, pan_, tune_, decay_;
+    juce::Slider level_, pan_, tune_, decay_, start_;
     juce::Slider macroA_, macroB_, macroC_, macroD_;
     juce::Slider volume_, tone_, drive_, noteBase_;
+    juce::Slider lfoRate_, lfoDepth_;
 
-    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> levelAtt_, panAtt_, tuneAtt_, decayAtt_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> levelAtt_, panAtt_, tuneAtt_, decayAtt_, startAtt_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> aAtt_, bAtt_, cAtt_, dAtt_;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> formulaAtt_, chokeAtt_, modeAtt_;
 
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> volumeAtt_, toneAtt_, driveAtt_, noteBaseAtt_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> lfoRateAtt_, lfoDepthAtt_;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> lfoModeAtt_, lfoShapeAtt_;
 
     std::unique_ptr<DrumPadGrid> padGrid_;
     std::unique_ptr<DrumScope> scope_;

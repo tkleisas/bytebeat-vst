@@ -77,6 +77,7 @@ private:
     std::unique_ptr<ScopeComponent> scope_;
     std::unique_ptr<juce::Component> macrosPanel_;
     std::unique_ptr<juce::Component> playPanel_;
+    std::unique_ptr<juce::Component> modPanel_;
     std::unique_ptr<juce::TabbedComponent> tabs_;
 
     juce::ComboBox* engineCombo_ = nullptr;

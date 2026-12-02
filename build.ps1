@@ -10,10 +10,10 @@ $Dist = Join-Path $Root "dist"
 
 $MachineName = "Bytebeat Machine"
 $MachineSlug = "bytebeat-machine"
-$MachineVersion = "0.3.1"
+$MachineVersion = "0.4.0"
 $DrumsName = "Bytebeat Drums"
 $DrumsSlug = "bytebeat-drums"
-$DrumsVersion = "0.1.0"
+$DrumsVersion = "0.2.0"
 
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
@@ -39,6 +39,7 @@ $CoreHeaders = @(
     (Join-Path $Root "mpc/src/BytebeatCompile.h"),
     (Join-Path $Root "mpc/src/BytebeatVM.h"),
     (Join-Path $Root "mpc/src/BytebeatEngine.h"),
+    (Join-Path $Root "mpc/src/BytebeatLfo.h"),
     (Join-Path $Root "mpc/src/FormulaLibrary.h")
 )
 

@@ -38,6 +38,7 @@ void BytebeatDrumsAudioProcessor::prepareToPlay(double sampleRate, int samplesPe
     tempL_.assign((size_t)block, 0.0f);
     tempR_.assign((size_t)block, 0.0f);
     chokeStep_ = 1.0f / (0.005f * (float)sampleRate_);
+    lfo_.prepare(sampleRate_);
 
     for (int p = 0; p < kNumPads; ++p)
     {
@@ -65,6 +66,7 @@ void BytebeatDrumsAudioProcessor::reset()
     }
     previewEngine_.reset();
     previewPad_ = -1;
+    lfo_.reset();
 }
 
 float BytebeatDrumsAudioProcessor::plain(const char* id) const
@@ -142,6 +144,14 @@ bytebeat::Settings BytebeatDrumsAudioProcessor::makePadSettings(int pad, double 
     s.resetOnNote = true;
     s.oneShotSamples = mode == 0 ? std::max(1, (int)(0.002 * sr)) : 0;
 
+    const int lfoMode = rawInt(bbdvst::kLfoModeIndex);
+    s.startTicks = (int64_t)std::llround((double)rawValue(bbdvst::kPadStartBase + pad) * s.clockRate);
+    s.lfoStart = lfoMode == 1;
+        s.lfoContinuous = lfoMode == 2;
+    s.lfoOffsetTicks = lfoMode == 0 ? 0.0
+                                    : lfo_.value() * (double)rawValue(bbdvst::kLfoDepthIndex) * s.clockRate;
+    s.jumpToStartOnPad = false;
+
     s.macro[0] = rawValue(base + bbdvst::kMacroA) * 0.01f;
     s.macro[1] = rawValue(base + bbdvst::kMacroB) * 0.01f;
     s.macro[2] = rawValue(base + bbdvst::kMacroC) * 0.01f;
@@ -178,6 +188,9 @@ void BytebeatDrumsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const int channels = buffer.getNumChannels();
     if (n <= 0 || channels <= 0) return;
     if (n > (int)tempL_.size()) return;
+
+    lfo_.setRate(rawValue(bbdvst::kLfoRateIndex));
+    lfo_.setShape(rawInt(bbdvst::kLfoShapeIndex));
 
     for (int p = 0; p < kNumPads; ++p)
         pads_[p].engine.setSettings(makePadSettings(p, sampleRate_));
@@ -233,6 +246,8 @@ void BytebeatDrumsAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
         if (right != nullptr)
             right[i] = softClip(right[i] * master);
     }
+
+    lfo_.advance(n);
 }
 
 void BytebeatDrumsAudioProcessor::triggerPad(int pad, int note, int velocity)
@@ -364,6 +379,8 @@ BytebeatDrumsAudioProcessor::kitValues(const bbdrums::KitSpec& kit)
         v[(size_t)base + bbdvst::kMacroC] = s.c;
         v[(size_t)base + bbdvst::kMacroD] = s.d;
     }
+
+    v[(size_t)bbdvst::kLfoRateIndex] = 1.0f;
     return v;
 }
 

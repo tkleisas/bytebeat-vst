@@ -44,7 +44,6 @@ float getParam(BytebeatDrumsAudioProcessor& p, const char* id)
 void render(BytebeatDrumsAudioProcessor& p, juce::AudioBuffer<float>& buffer,
             juce::MidiBuffer& midi, int blocks)
 {
-    const int n = buffer.getNumSamples();
     for (int i = 0; i < blocks; ++i)
     {
         if (i > 0) midi.clear();
@@ -101,6 +100,7 @@ int main()
     // ---- load / save user kits ------------------------------------------
     setParam(proc, bbdvst::padParamId(0, bbdvst::kLevel).toRawUTF8(), 12.0f);
     setParam(proc, bbdvst::padParamId(0, bbdvst::kFormula).toRawUTF8(), 6.0f);
+    setParam(proc, bbdvst::padStartParamId(0).toRawUTF8(), 2.0f);
     proc.saveKit(0);
 
     proc.loadKit(0);
@@ -108,12 +108,16 @@ int main()
               "factory kit load restores pad level");
     checkNear(getParam(proc, bbdvst::padParamId(0, bbdvst::kFormula).toRawUTF8()), 0.0f, 0.01f,
               "factory kit load restores pad formula");
+    checkNear(getParam(proc, bbdvst::padStartParamId(0).toRawUTF8()), 0.0f, 0.01f,
+              "factory kit load restores pad start");
 
     proc.loadKit(6);
     checkNear(getParam(proc, bbdvst::padParamId(0, bbdvst::kLevel).toRawUTF8()), 12.0f, 0.01f,
               "user kit load restores pad level");
     checkNear(getParam(proc, bbdvst::padParamId(0, bbdvst::kFormula).toRawUTF8()), 6.0f, 0.01f,
               "user kit load restores pad formula");
+    checkNear(getParam(proc, bbdvst::padStartParamId(0).toRawUTF8()), 2.0f, 0.01f,
+              "user kit load restores pad start");
 
     // ---- project state round-trip ---------------------------------------
     juce::MemoryBlock state;
@@ -128,6 +132,8 @@ int main()
               "state restore brings back current pad level");
     checkNear(getParam(proc, bbdvst::padParamId(0, bbdvst::kFormula).toRawUTF8()), 6.0f, 0.01f,
               "state restore brings back current pad formula");
+    checkNear(getParam(proc, bbdvst::padStartParamId(0).toRawUTF8()), 2.0f, 0.01f,
+              "state restore brings back current pad start");
 
     proc.loadKit(0);
     proc.loadKit(6);

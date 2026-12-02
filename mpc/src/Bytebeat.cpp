@@ -31,6 +31,7 @@
 
 #include "BytebeatCompile.h"
 #include "BytebeatEngine.h"
+#include "BytebeatLfo.h"
 #include "FormulaLibrary.h"
 
 namespace
@@ -71,8 +72,24 @@ enum ParamIndex
     kAttack,
     kRelease,
     kResetOnNote,
+    kStartTime,
+    kLfoMode,
+    kLfoShape,
+    kLfoRate,
+    kLfoDepth,
+    kGatedJump,
     kNumParams
 };
+
+constexpr int kLfoModes = 3;
+
+int64_t secondsToTicks(float seconds, double clockRate)
+{
+    if (!(seconds > 0.0f) || !(clockRate > 0.0) || !std::isfinite(clockRate)) return 0;
+    const double ticks = (double)seconds * clockRate;
+    if (ticks <= 0.0) return 0;
+    return (int64_t)std::llround(ticks);
+}
 
 struct FormulaEntry
 {
@@ -207,6 +224,14 @@ public:
         addParam(logParam  ("release", "Release", 1.0f, 2000.0f, 80.0f, "ms", 0));
         addParam(boolParam ("reset_note", "Reset", true));
 
+        addParam(floatParam("start", "Start", 0.0f, 60.0f, 0.0f, "s", 2));
+        addParam(choiceParam("lfo_mode", "LFO Mode", { "Off", "Start", "Cont" }, 0));
+        addParam(choiceParam("lfo_shape", "LFO Shape",
+                             { "Sine", "Tri", "Saw", "Square", "Random" }, 0));
+        addParam(logParam("lfo_rate", "LFO Rate", 0.01f, 20.0f, 1.0f, "Hz", 2));
+        addParam(floatParam("lfo_depth", "LFO Depth", 0.0f, 30.0f, 0.0f, "s", 2));
+        addParam(boolParam ("gated_jump", "Gated Jump", true));
+
         if (numParams() != kNumParams)
             mpc::log("Bytebeat: parameter count mismatch (%d vs %d)", numParams(), (int)kNumParams);
 
@@ -218,6 +243,7 @@ public:
     {
         (void)maxBlockSize;
         engine_.prepare(sampleRate);
+        lfo_.prepare(sampleRate);
         selectionDirty_.store(true, std::memory_order_release);
     }
 
@@ -242,6 +268,7 @@ public:
         {
             engine_.reset();
         }
+        lfo_.reset();
         selectionDirty_.store(true, std::memory_order_release);
     }
 
@@ -267,9 +294,16 @@ public:
         float* outR = (ctx.numOutputs > 1 && ctx.outputs != nullptr) ? ctx.outputs[1] : nullptr;
         if (outL == nullptr) return;
 
+        const int statusHold = statusHoldBlocks_.load(std::memory_order_acquire);
+        if (statusHold > 0)
+            statusHoldBlocks_.store(statusHold - 1, std::memory_order_release);
+
         const bool dirty = selectionDirty_.exchange(false, std::memory_order_acq_rel);
         if (dirty)
             refreshSelection();
+
+        lfo_.setRate(get(kLfoRate));
+        lfo_.setShape(getInt(kLfoShape));
 
         bytebeat::Settings s = makeSettings(ctx);
         engine_.setSettings(s);
@@ -288,6 +322,8 @@ public:
         }
         if (pos < ctx.numFrames)
             engine_.render(outL + pos, outR ? outR + pos : nullptr, ctx.numFrames - pos);
+
+        lfo_.advance(ctx.numFrames);
     }
 
     bool formatValue(int index, float plainValue, std::string& out) override
@@ -334,14 +370,30 @@ public:
         else
         {
             const FormulaEntry* e = selectedEntry();
-            if (e == nullptr) return;
+            if (e == nullptr)
+            {
+                // Still write a marker so loadExtraState() can hold the
+                // derived Status parameter stable across a state restore.
+                const size_t base = out.size();
+                out.resize(base + 20, 0);
+                std::memcpy(out.data() + base, "BBX0", 4);
+                out[base + 4] = 1;
+                return;
+            }
             source = &e->source;
             name = e->name;
             mode = e->mode;
             rate = e->rate;
         }
 
-        if (source == nullptr || source->size() > 16000) return;
+        if (source == nullptr || source->size() > 16000)
+        {
+            const size_t base = out.size();
+            out.resize(base + 20, 0);
+            std::memcpy(out.data() + base, "BBX0", 4);
+            out[base + 4] = 1;
+            return;
+        }
 
         const std::string trimmedName = name.substr(0, (size_t)kMaxNameLength);
         const size_t base = out.size();
@@ -376,6 +428,7 @@ public:
     {
         stagedValid_.store(false, std::memory_order_release);
         if (data == nullptr || size < 20) return;
+        statusHoldBlocks_.store(2, std::memory_order_release);
         if (std::memcmp(data, "BBX1", 4) != 0) return;
         const uint8_t version = data[4];
         if (version != 1) return;
@@ -433,7 +486,7 @@ private:
         info.name         = "Bytebeat Machine";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', '1');
-        info.version      = 301;
+        info.version      = 400;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -567,7 +620,8 @@ private:
 
         // Status is display-only. Setting it here (audio thread, atomic store)
         // nudges the host to re-read the value text on the next UI refresh.
-        if (getInt(kStatus) != status)
+        if (statusHoldBlocks_.load(std::memory_order_acquire) == 0
+            && getInt(kStatus) != status)
             set(kStatus, (float)status);
     }
 
@@ -621,6 +675,14 @@ private:
         s.attackMs    = get(kAttack);
         s.releaseMs   = get(kRelease);
         s.resetOnNote = getBool(kResetOnNote);
+
+        const int lfoMode = getInt(kLfoMode);
+        s.startTicks = secondsToTicks(get(kStartTime), s.clockRate);
+        s.lfoStart = lfoMode == 1;
+        s.lfoContinuous = lfoMode == 2;
+        s.lfoOffsetTicks = lfoMode == 0 ? 0.0
+                                        : lfo_.value() * (double)get(kLfoDepth) * s.clockRate;
+        s.jumpToStartOnPad = getBool(kGatedJump);
 
         s.macro[0] = get(kA) * 0.01f;
         s.macro[1] = get(kB) * 0.01f;
@@ -706,6 +768,7 @@ private:
     }
 
     bytebeat::Engine engine_;
+    bytebeat::Lfo lfo_;
 
     std::vector<FormulaEntry> builtin_;
     std::vector<FormulaEntry> user_;
@@ -715,6 +778,7 @@ private:
     std::atomic<bool> useStored_ { false };
     std::atomic<bool> stagedValid_ { false };
     std::atomic<int>  status_ { 0 };
+    std::atomic<int>  statusHoldBlocks_ { 0 };
     std::atomic<int>  storedMode_ { bytebeat::kOutBytebeat };
     std::atomic<int>  storedRate_ { 8000 };
 

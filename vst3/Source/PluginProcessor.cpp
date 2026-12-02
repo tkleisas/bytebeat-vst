@@ -37,6 +37,7 @@ bool BytebeatAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) 
 void BytebeatAudioProcessor::prepareToPlay(double sampleRate, int)
 {
     engine_.prepare(sampleRate);
+    lfo_.prepare(sampleRate);
     for (auto& s : scope_)
         s.store(0.0f, std::memory_order_relaxed);
     scopeWrite_.store(0, std::memory_order_relaxed);
@@ -82,6 +83,7 @@ void BytebeatAudioProcessor::renderPreview(float* mono, int n)
 void BytebeatAudioProcessor::reset()
 {
     engine_.reset();
+    lfo_.reset();
 }
 
 float BytebeatAudioProcessor::plain(const juce::AudioProcessorValueTreeState& apvts,
@@ -130,6 +132,14 @@ bytebeat::Settings BytebeatAudioProcessor::makeSettings(double sampleRate) const
     s.releaseMs = plain(apvts_, bbvst::pid::release);
     s.resetOnNote = plain(apvts_, bbvst::pid::resetNote) > 0.5f;
 
+    const int lfoMode = (int)std::lround(plain(apvts_, bbvst::pid::lfoMode));
+    s.startTicks = (int64_t)std::llround((double)plain(apvts_, bbvst::pid::startTime) * s.clockRate);
+    s.lfoStart = lfoMode == 1;
+        s.lfoContinuous = lfoMode == 2;
+    s.lfoOffsetTicks = lfoMode == 0 ? 0.0
+                                    : lfo_.value() * (double)plain(apvts_, bbvst::pid::lfoDepth) * s.clockRate;
+    s.jumpToStartOnPad = plain(apvts_, bbvst::pid::gatedJump) > 0.5f;
+
     for (int i = 0; i < bbvst::kNumMacros; ++i)
         s.macro[i] = plain(apvts_, bbvst::pid::macro(i)) * 0.01f;
 
@@ -155,6 +165,9 @@ void BytebeatAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     const int n = buffer.getNumSamples();
     const int channels = buffer.getNumChannels();
     if (n <= 0 || channels <= 0) return;
+
+    lfo_.setRate(plain(apvts_, bbvst::pid::lfoRate));
+    lfo_.setShape((int)std::lround(plain(apvts_, bbvst::pid::lfoShape)));
 
     auto s = makeSettings(getSampleRate());
 
@@ -210,6 +223,8 @@ void BytebeatAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
     }
     if (pos < n)
         render(pos, n - pos);
+
+    lfo_.advance(n);
 
     updateScope(left, right != nullptr ? right : left, n,
                 (int)std::lround(s.clockRate));

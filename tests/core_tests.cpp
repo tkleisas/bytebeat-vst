@@ -340,6 +340,83 @@ static void testEngine()
     CHECK(peakOf(e) > 1e-5f);
 }
 
+static void testStartAndLfo()
+{
+    auto prog = compile("t > 500000 ? 1 : 0");
+    CHECK(prog.ok);
+    if (!prog.ok) return;
+
+    Settings s;
+    s.program = prog.program.get();
+    s.playMode = kPlayTrigger;
+    s.outputMode = kOutFloat;
+    s.clockRate = 8000.0;
+    s.speed = 1.0;
+    s.run = true;
+    s.voices = 1;
+    s.rootNote = 60;
+    s.pitchTrack = false;
+    s.attackMs = 0.0f;
+    s.releaseMs = 5.0f;
+    s.volume = 1.0f;
+    s.dcBlock = false;
+    s.hostRate = 44100.0;
+
+    Engine engine;
+    std::vector<float> l(128), r(128);
+    engine.prepare(44100.0);
+
+    // No start offset: the formula output is zero.
+    engine.setSettings(s);
+    engine.noteOn(60, 127);
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) < 0.01f);
+
+    // Static start offset.
+    Settings started = s;
+    started.startTicks = 1000000;
+    engine.setSettings(started);
+    engine.noteOn(60, 127);
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) > 0.5f);
+
+    // Per-note sampled LFO offset.
+    Settings lfoStart = s;
+    lfoStart.lfoOffsetTicks = 1000000.0;
+    lfoStart.lfoStart = true;
+    lfoStart.lfoContinuous = false;
+    engine.setSettings(lfoStart);
+    engine.noteOn(60, 127);
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) > 0.5f);
+
+    // Continuous LFO offset.
+    Settings lfoCont = s;
+    lfoCont.lfoOffsetTicks = 1000000.0;
+    lfoCont.lfoContinuous = true;
+    engine.setSettings(lfoCont);
+    engine.noteOn(60, 127);
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) > 0.5f);
+
+    Settings lfoContZero = lfoCont;
+    lfoContZero.lfoOffsetTicks = 0.0;
+    engine.setSettings(lfoContZero);
+    engine.render(l.data(), r.data(), (int)l.size()); // flush held samples
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) < 0.01f);
+
+    // Gated Free jumps to Start + sampled LFO when enabled.
+    Settings gated = s;
+    gated.playMode = kPlayGatedFree;
+    gated.startTicks = 1000000;
+    gated.jumpToStartOnPad = true;
+    engine.setSettings(gated);
+    engine.noteOn(60, 127);
+    engine.render(l.data(), r.data(), (int)l.size());
+    CHECK(peakOf(l) > 0.3f);
+}
+
 static void testPitchTracking()
 {
     auto prog = compile("0.5");
@@ -508,6 +585,7 @@ int main()
     testBuiltins();
     testDrumKits();
     testEngine();
+    testStartAndLfo();
     testPitchTracking();
     testGatedFree();
 

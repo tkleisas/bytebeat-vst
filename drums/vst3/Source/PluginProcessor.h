@@ -8,6 +8,7 @@
 #include <JuceHeader.h>
 
 #include "BytebeatEngine.h"
+#include "BytebeatLfo.h"
 #include "DrumBank.h"
 #include "DrumKits.h"
 #include "DrumParams.h"
@@ -114,6 +115,7 @@ private:
     std::atomic<int> currentKit_ { -1 };
 
     bytebeat::Engine previewEngine_;
+    bytebeat::Lfo lfo_;
     int previewPad_ = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BytebeatDrumsAudioProcessor)

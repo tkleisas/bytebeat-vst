@@ -30,10 +30,12 @@ Per pad:
 | **Choke** | Off, or group 1–4. Triggering another pad in the same group fades the previous pad out in 5 ms. |
 | **Mode** | One-shot (2 ms gate, then Decay) or Hold (plays while the note is held). |
 | **A–D** | Four macro values available to the formula as `a`–`d`; `e`–`h` are fixed at 0.5. |
+| **Start** | Starting `t` offset in seconds for that pad. |
 
-The pad engine is monophonic: retriggering a pad restarts its formula. Choke
-fades are independent of the pad envelope, so a long Ambient pad still stops
-quickly when a pad in its choke group triggers.
+The pad engine is monophonic: retriggering a pad restarts its formula at the
+pad's Start offset. The shared LFO can add to that start per hit or continuously
+offset active pads. Choke fades are independent of the pad envelope, so a long
+Ambient pad still stops quickly when a pad in its choke group triggers.
 
 ## UI pages
 
@@ -43,12 +45,13 @@ The MPC UI has fourteen tabs:
   four pads. The four knobs in each column belong to one pad, so the Q-Link
   column is a pad's control set.
 - **P1-4 E / P5-8 E / P9-12 E / P13-16 E** — decay, choke, mode and macro A.
-- **P1-4 M / P5-8 M / P9-12 M / P13-16 M** — macros B, C and D.
+- **P1-4 M / P5-8 M / P9-12 M / P13-16 M** — macros B, C and D, plus the
+  four pads' Start offsets in the fourth row.
 - **KIT** — factory/user kit browser: select a kit and tap **Load Kit**, or
-  select **User 1–4** and tap **Save Kit** to capture the current 181 pad/master
-  parameters into that slot. User kits are saved in the MPC project state.
-- **MASTER** — master volume, tone, drive, note base, status and the kit
-  information text.
+  select **User 1–4** and tap **Save Kit** to capture the current pad, start,
+  LFO and master settings into that slot. User kits are saved in the MPC project state.
+- **MASTER** — master volume, tone, drive, note base, status, the shared LFO
+  (mode/shape/rate/depth) and the kit information text.
 
 The formula knobs open a menu of the built-in bank plus the `.bb` files in
 `Content/Formulas/`. The choke knobs open the group menu; mode is a two-way
@@ -87,8 +90,9 @@ Factory programs:
 | Ambient Kit | Long Hold pads and slow one-shot pads. |
 | Glitch Kit | Very short digital/noise bursts and chokes. |
 
-Kits are normal MPC programs. The host's program browser changes all 181
-parameters at once. You can also use the KIT page without the program browser:
+Kits are normal MPC programs and now include per-pad Start values and the LFO
+settings. The host's program browser changes them at once. You can also use the
+KIT page without the program browser:
 select a factory or user kit and tap **Load Kit**. To save the current sound,
 select **User 1–4** in the Kit menu and tap **Save Kit**; the four user slots
 are stored in the project state. (If a factory kit is selected when you tap
@@ -123,9 +127,9 @@ cd bytebeat-vst
 The drum release assets are:
 
 ```
-dist/bytebeat-drums-0.1.0-mpc.zip
-dist/bytebeat-drums-0.1.0-linux-vst2.zip
-dist/bytebeat-drums-0.1.0-linux-vst3.zip
+dist/bytebeat-drums-0.2.0-mpc.zip
+dist/bytebeat-drums-0.2.0-linux-vst2.zip
+dist/bytebeat-drums-0.2.0-linux-vst3.zip
 ```
 
 `build.ps1` produces the corresponding Windows VST2/VST3 zips.
@@ -146,7 +150,7 @@ include path, so copy the core next to the drum source:
 ```bash
 cp -a drums/mpc "plugins/Bytebeat Drums"
 cp mpc/src/BytebeatCompile.h mpc/src/BytebeatVM.h \
-   mpc/src/BytebeatEngine.h mpc/src/FormulaLibrary.h \
+   mpc/src/BytebeatEngine.h mpc/src/BytebeatLfo.h mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
 python3 tools/build.py "plugins/Bytebeat Drums" --target desktop

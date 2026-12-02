@@ -11,12 +11,12 @@ PYTHON="${PYTHON:-python3}"
 MACHINE_NAME="Bytebeat Machine"
 MACHINE_SRC="$ROOT/mpc"
 MACHINE_SLUG="bytebeat-machine"
-MACHINE_VERSION="0.3.1"
+MACHINE_VERSION="0.4.0"
 
 DRUMS_NAME="Bytebeat Drums"
 DRUMS_SRC="$ROOT/drums/mpc"
 DRUMS_SLUG="bytebeat-drums"
-DRUMS_VERSION="0.1.0"
+DRUMS_VERSION="0.2.0"
 
 if [ -n "${SDK_DIR:-}" ]; then
     case "$SDK_DIR" in
@@ -61,7 +61,8 @@ build_mpc_plugin()
     # Both projects share the header-only core in mpc/src. The SDK build has
     # no outside include path, so put the core next to the plugin source.
     cp "$ROOT/mpc/src/BytebeatCompile.h" "$ROOT/mpc/src/BytebeatVM.h" \
-       "$ROOT/mpc/src/BytebeatEngine.h" "$ROOT/mpc/src/FormulaLibrary.h" \
+       "$ROOT/mpc/src/BytebeatEngine.h" "$ROOT/mpc/src/BytebeatLfo.h" \
+       "$ROOT/mpc/src/FormulaLibrary.h" \
        "$plugin_dir/src/"
 
     echo "-- building MPC (native + ARM32 + ARM64)"

@@ -17,6 +17,7 @@
 #include "BytebeatCompile.h"
 #include "BytebeatEngine.h"
 #include "BytebeatJsEngine.h"
+#include "BytebeatLfo.h"
 #include "BytebeatParams.h"
 #include "FormulaLibraryModel.h"
 
@@ -132,6 +133,7 @@ private:
     juce::AudioProcessorValueTreeState apvts_;
 
     bytebeat::Engine engine_;
+    bytebeat::Lfo lfo_;
     bytebeat::Engine previewEngine_;
     bool previewPrepared_ = false;
     std::atomic<int64_t> previewT_ { 0 };

@@ -206,10 +206,22 @@
           "param": "P4 D",
           "widget": "knob"
         },
-        "empty",
-        "empty",
-        "empty",
-        "empty"
+        {
+          "param": "P1 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P2 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P3 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P4 Start",
+          "widget": "knob"
+        }
       ]
     },
     {
@@ -417,10 +429,22 @@
           "param": "P8 D",
           "widget": "knob"
         },
-        "empty",
-        "empty",
-        "empty",
-        "empty"
+        {
+          "param": "P5 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P6 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P7 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P8 Start",
+          "widget": "knob"
+        }
       ]
     },
     {
@@ -628,10 +652,22 @@
           "param": "P12 D",
           "widget": "knob"
         },
-        "empty",
-        "empty",
-        "empty",
-        "empty"
+        {
+          "param": "P9 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P10 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P11 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P12 Start",
+          "widget": "knob"
+        }
       ]
     },
     {
@@ -839,10 +875,22 @@
           "param": "P16 D",
           "widget": "knob"
         },
-        "empty",
-        "empty",
-        "empty",
-        "empty"
+        {
+          "param": "P13 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P14 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P15 Start",
+          "widget": "knob"
+        },
+        {
+          "param": "P16 Start",
+          "widget": "knob"
+        }
       ]
     },
     {
@@ -927,10 +975,23 @@
           "widget": "text",
           "text": "CHOKE GROUPS 1-4"
         },
-        "empty",
-        "empty",
-        "empty",
-        "empty",
+        {
+          "param": "LFO Mode",
+          "widget": "switch"
+        },
+        {
+          "param": "LFO Shape",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "LFO Depth",
+          "widget": "knob"
+        },
         "empty",
         "empty",
         "empty"

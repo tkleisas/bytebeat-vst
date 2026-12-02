@@ -46,6 +46,8 @@ The repository's `build.ps1` and `.github/workflows/build.yml` automate this.
 - **MACROS** — A–H, tone, drive, DC block, width, pan, volume.
 - **PLAY** — engine, JS mode, mode, clock, play mode, run, speed, smooth,
   voices, root, pitch track, attack, release, reset-on-note.
+- **MOD** — start offset, LFO mode/shape/rate/depth, and the gated-free jump
+  behavior.
 - **Top bar** — formula name, Apply, Auto, status, bytecode op count.
 
 The formula source is stored in the VST3 state (`<Formula>` in the state XML)
@@ -104,7 +106,8 @@ Free** runs one continuous clock and formula state; notes gate the output and
 apply note, pitch, velocity and aftertouch while held, without resetting `t`.
 **Free** is the un-gated drone mode (notes transpose it), and **Sync** follows
 the host transport while playing and free-runs from its current position when
-stopped. Pitch tracking is enabled by default.
+stopped. Pitch tracking is enabled by default. The **MOD** page adds a start
+offset and an LFO that can vary it per note or continuously offset `t`.
 
 ## Parameters
 

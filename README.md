@@ -54,6 +54,9 @@ affiliated with or endorsed by them.
   - Gated Free: one continuous clock and formula state; pads gate the output
     and apply note, pitch, velocity and aftertouch while held, without
     resetting `t`. Last-note priority.
+- **Start position and LFO**: a start offset in seconds plus an LFO that can
+  offset it per note (`Start`) or continuously scrub the running `t`
+  (`Continuous`). Shapes: sine, triangle, saw, square, random.
 - **Formula globals**: `t`, `sr`, `time`, `beat`, `bar`, `tempo`, `playing`,
   `note`, `freq`, `vel`, `gate`, `voice`, `aftertouch`, `a`…`h`, `PI`, `TAU`,
   `E`.
@@ -88,10 +91,12 @@ and Linux/Windows VST3:
   until note-off. Choke groups fade the previous pad out in 5 ms.
 - **Six factory kits**: Init, Bytebeat Kit, Metal Kit, Acid Kit, Ambient Kit and
   Glitch Kit.
+- **Per-pad start offsets** and a shared LFO targeting them, sampled per pad
+  hit or applied continuously.
 - **14 MPC UI tabs**: three pages per bank of four pads (formula/level/pan/tune,
-  decay/choke/mode/A, macros B/C/D), a KIT page with factory/user kit browser
-  and four project-stored user slots, and a MASTER page. Each Q-Link column is
-  one pad's four controls.
+  decay/choke/mode/A, macros B/C/D plus pad Start), a KIT page with factory/user
+  kit browser and four project-stored user slots, and a MASTER page with the
+  shared LFO. Each Q-Link column is one pad's four controls.
 - **VST3 editor**: 4×4 pad grid, per-pad formula menu and controls, master
   section, kit browser with Load/Save to four user slots, and a preview scope.
   The VST3 shares the factory kits with the MPC build.
@@ -138,8 +143,8 @@ Requires **MPC OS 3.10.1 or later** with **External Plugin Support** enabled:
 **Preferences → Enhancements (Beta)** → *Enable Enhancements* and *External
 Plugin Support*, then restart the MPC app.
 
-1. Take `bytebeat-machine-0.3.1-mpc.zip` and/or
-   `bytebeat-drums-0.1.0-mpc.zip` from the release (or build them) and unzip.
+1. Take `bytebeat-machine-0.4.0-mpc.zip` and/or
+   `bytebeat-drums-0.2.0-mpc.zip` from the release (or build them) and unzip.
 2. Copy the whole `bokontep - VST - Bytebeat Machine` and/or
    `bokontep - VST - Bytebeat Drums` folder into a folder named exactly
    `VST2 Plugins` at the root of a USB drive, SD card, or the MPC's internal
@@ -241,7 +246,7 @@ its source (the SDK build has no outside include path):
 ```bash
 cp -a ../drums/mpc "plugins/Bytebeat Drums"
 cp ../mpc/src/BytebeatCompile.h ../mpc/src/BytebeatVM.h \
-   ../mpc/src/BytebeatEngine.h ../mpc/src/FormulaLibrary.h \
+   ../mpc/src/BytebeatEngine.h ../mpc/src/BytebeatLfo.h ../mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
 python3 tools/build.py "plugins/Bytebeat Drums" --target desktop
@@ -455,17 +460,17 @@ but do not gate it. Pitch tracking is on by default for new instances; turn
 
 ## Status
 
-**Bytebeat Machine v0.3.1**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
+**Bytebeat Machine v0.4.0**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
 VST3, native formula compiler/VM, bytebeat/signed/floatbeat/stereo, A–H macros,
-free/sync/trigger/gated-free modes, aftertouch, 24 built-in formulas, user `.bb` files, MPC scripted
-UI, a VST3 editor with library/preview scope, and an optional QuickJS-NG
-JavaScript engine with Expression, Function and Script modes. Windows VST3 is
-built by CI.
+free/sync/trigger/gated-free modes, aftertouch, start/LFO modulation, 24 built-in
+formulas, user `.bb` files, MPC scripted UI, a VST3 editor with library/preview
+scope, and an optional QuickJS-NG JavaScript engine with Expression, Function
+and Script modes. Windows VST3 is built by CI.
 
-**Bytebeat Drums v0.1.0**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
-instrument with per-pad formulas, level/pan/tune/decay/choke/mode, four macros,
-six shared factory kits, a 14-tab MPC UI and a 4×4 pad editor with kit browser
-and preview scope. Native VM only.
+**Bytebeat Drums v0.2.0**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
+instrument with per-pad formulas, level/pan/tune/decay/choke/mode, per-pad start
+offsets, a shared start LFO, four macros, six shared factory kits, a 14-tab MPC
+UI and a 4×4 pad editor with kit browser and preview scope. Native VM only.
 
 ## Licence
 

@@ -576,11 +576,21 @@ BytebeatAudioProcessorEditor::BytebeatAudioProcessorEditor(BytebeatAudioProcesso
 
     playPanel_.reset(play);
 
+    auto* mod = new GridPanel(proc);
+    mod->addKnob(bbvst::pid::startTime, "Start");
+    mod->addCombo(bbvst::pid::lfoMode, "LFO Mode", { "Off", "Start", "Cont" });
+    mod->addCombo(bbvst::pid::lfoShape, "LFO Shape", { "Sine", "Tri", "Saw", "Square", "Random" });
+    mod->addKnob(bbvst::pid::lfoRate, "LFO Rate");
+    mod->addKnob(bbvst::pid::lfoDepth, "LFO Depth");
+    mod->addToggle(bbvst::pid::gatedJump, "Gated Jump");
+    modPanel_.reset(mod);
+
     tabs_ = std::make_unique<juce::TabbedComponent>(juce::TabbedButtonBar::TabsAtTop);
     tabs_->setTabBarDepth(26);
     tabs_->setOutline(0);
     tabs_->addTab("MACROS", kPanel2, macrosPanel_.get(), false);
     tabs_->addTab("PLAY", kPanel2, playPanel_.get(), false);
+    tabs_->addTab("MOD", kPanel2, modPanel_.get(), false);
     tabs_->setColour(juce::TabbedComponent::backgroundColourId, kBackground);
     tabs_->setColour(juce::TabbedComponent::outlineColourId, kOutline);
     addAndMakeVisible(*tabs_);

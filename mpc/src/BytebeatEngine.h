@@ -66,6 +66,14 @@ struct Settings
     bool   resetOnNote   = true;
     int    oneShotSamples = 0;   // >0: gate auto-releases after this many host samples
 
+    // Start position and LFO-to-start modulation. The shell advances a
+    // bytebeat::Lfo and passes its current offset here.
+    int64_t startTicks = 0;
+    double  lfoOffsetTicks = 0.0;
+    bool    lfoStart = false;
+    bool    lfoContinuous = false;
+    bool    jumpToStartOnPad = false;
+
     float  macro[kNumMacros] = { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };
 
     double tempo          = 120.0;
@@ -119,6 +127,7 @@ public:
             v.ampVel = 1.0;
             v.env = 0.0;
             v.t = 0;
+            v.startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
             prime(v, 0);
             freeVoiceActive_ = true;
         }
@@ -132,6 +141,7 @@ public:
             v.vel = 1.0;
             v.env = 1.0;
             v.t = syncT();
+            v.startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
             prime(v, 0);
             freeVoiceActive_ = true;
         }
@@ -230,6 +240,7 @@ public:
         {
             chosen->t = 0;
             chosen->phase = 0.0;
+            chosen->startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
             std::memset(chosen->state, 0, sizeof(chosen->state));
         }
 
@@ -397,6 +408,7 @@ public:
                     v.ampVel = 1.0;
                     v.env = 0.0;
                     v.t = 0;
+                    v.startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
                     prime(v, 0);
                     freeVoiceActive_ = true;
                 }
@@ -425,6 +437,7 @@ public:
                     v.vel = 1.0;
                     v.env = 1.0;
                     v.t = syncT();
+                    v.startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
                     prime(v, 0);
                     freeVoiceActive_ = true;
                 }
@@ -516,6 +529,7 @@ private:
         double   env = 0.0;
         double   pressure = 0.0;
         double   pressureTarget = 0.0;
+        double   startLfoOffset = 0.0;
         int      gateRemaining = 0;
         uint64_t age = 0;
     };
@@ -629,10 +643,17 @@ private:
             return;
         }
 
-        double g[kNumGlobals] = {};
-        const double time = (double)v.t / settings_.clockRate;
+        int64_t t = v.t + settings_.startTicks;
+        const double lfo = settings_.lfoContinuous ? settings_.lfoOffsetTicks
+                          : settings_.lfoStart      ? v.startLfoOffset
+                                                    : 0.0;
+        t += (int64_t)std::llround(lfo);
+        if (t < 0) t = 0;
 
-        g[G_T]     = (double)v.t;
+        double g[kNumGlobals] = {};
+        const double time = (double)t / settings_.clockRate;
+
+        g[G_T]     = (double)t;
         g[G_SR]    = settings_.clockRate;
         g[G_TIME]  = time;
         g[G_BEAT]  = time * settings_.tempo / 60.0;
@@ -748,7 +769,13 @@ private:
         v.vel = vel;
         v.ampVel = 0.25 + 0.75 * vel;
         v.pressureTarget = std::max(channelPressure_, h.pressure);
-        // t, phase and the formula state deliberately keep running.
+        if (gate && settings_.jumpToStartOnPad)
+        {
+            v.t = 0;
+            v.phase = 0.0;
+            v.startLfoOffset = settings_.lfoContinuous ? 0.0 : settings_.lfoOffsetTicks;
+        }
+        // Otherwise t, phase and the formula state deliberately keep running.
     }
 
     void continuousNoteOff(int note, bool gate)

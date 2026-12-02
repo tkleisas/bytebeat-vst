@@ -1,5 +1,29 @@
 # Changelog
 
+## Bytebeat Machine 0.4.0
+
+- Added a **Start** offset in seconds, applied at note-on in Trigger and when
+  the free clock initializes.
+- Added a **Start LFO** with sine, triangle, saw, square and random shapes.
+  Mode **Start** samples the LFO per note; **Cont** offsets the effective `t`
+  continuously. Rate and depth are automatable.
+- Gated Free can jump to `Start + LFO` on each pad hit; the **Gated Jump**
+  switch can disable it.
+- New MOD page in the MPC UI and a MOD tab in the VST3 editor. New parameters
+  are appended after the existing ones.
+
+## Bytebeat Drums 0.2.0
+
+- Added a **Start** offset for each pad, applied when the pad is triggered.
+- Added the shared Start LFO (Off/Start/Cont), with sine, triangle, saw,
+  square and random shapes.
+- Kit state now includes per-pad starts and LFO settings. Existing BDK1 user
+  kits still load.
+- Added the P1–P16 Start row to the M pages and LFO controls to MASTER.
+- VST3 editor gained a per-pad Start knob and LFO controls; the plugin now
+  exposes 200 parameters.
+- Version 0.2.0.
+
 ## Bytebeat Machine 0.3.1
 
 - Pitch tracking is now on by default, and the MPC Root default is 36, so

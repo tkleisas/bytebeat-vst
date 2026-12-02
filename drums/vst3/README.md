@@ -37,8 +37,9 @@ The repository's `build.ps1` and `.github/workflows/build.yml` automate this.
 - **Pad grid** — 4×4 pads. Click a pad to select it and trigger a short preview.
   Each pad shows its number, formula name and level.
 - **Pad panel** — formula menu, level, pan, ±24 semitone tune, decay, choke
-  group (Off/1–4), mode (One-shot/Hold) and macros A–D.
-- **Master panel** — volume, tone, drive and note base.
+  group (Off/1–4), mode (One-shot/Hold), Start offset and macros A–D.
+- **Master panel** — volume, tone, drive, note base, and the shared start LFO
+  (mode/shape/rate/depth).
 - **Kit browser** — the six factory kits plus four user slots. **Load** commits
   the selected kit. **Save** writes the current 16 pads and master settings to
   the selected user slot; if a factory kit is selected, it saves to User 1 and
@@ -65,9 +66,10 @@ formula bank starts with the 24 built-ins and appends the user files.
 
 ## Parameters
 
-The plugin exposes 180 automatable parameters: master volume/tone/drive/note
-base and 11 parameters for each of the 16 pads. Pads map to MIDI notes 36–51
-by default; **Note Base** shifts the mapping.
+The plugin exposes 200 automatable parameters: master volume/tone/drive/note
+base, 11 parameters for each pad, 16 per-pad Start offsets, and four LFO
+parameters. Pads map to MIDI notes 36–51 by default; **Note Base** shifts the
+mapping.
 
 ## Tests
 

@@ -30,6 +30,12 @@ inline constexpr const char* pitch    = "pitch";
 inline constexpr const char* attack   = "attack";
 inline constexpr const char* release  = "release";
 inline constexpr const char* resetNote = "resetnote";
+inline constexpr const char* startTime = "starttime";
+inline constexpr const char* lfoMode = "lfo_mode";
+inline constexpr const char* lfoShape = "lfo_shape";
+inline constexpr const char* lfoRate = "lfo_rate";
+inline constexpr const char* lfoDepth = "lfo_depth";
+inline constexpr const char* gatedJump = "gated_jump";
 
 inline const char* macro(int i)
 {
@@ -104,6 +110,19 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     addFloat(pid::attack, "Attack", 0.0f, 100.0f, 2.0f, "ms");
     addFloat(pid::release, "Release", 1.0f, 2000.0f, 80.0f, "ms", 0.35f);
     layout.add(std::make_unique<AudioParameterBool>(ParameterID { pid::resetNote, 1 }, "Reset", true));
+    addFloat(pid::startTime, "Start", 0.0f, 60.0f, 0.0f, "s");
+    layout.add(std::make_unique<AudioParameterChoice>(
+        ParameterID { pid::lfoMode, 1 }, "LFO Mode",
+        StringArray { "Off", "Start", "Cont" }, 0));
+    layout.add(std::make_unique<AudioParameterChoice>(
+        ParameterID { pid::lfoShape, 1 }, "LFO Shape",
+        StringArray { "Sine", "Tri", "Saw", "Square", "Random" }, 0));
+    NormalisableRange<float> lfoRateRange(0.01f, 20.0f);
+    lfoRateRange.setSkewForCentre(1.0f);
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID { pid::lfoRate, 1 }, "LFO Rate", lfoRateRange, 1.0f));
+    addFloat(pid::lfoDepth, "LFO Depth", 0.0f, 30.0f, 0.0f, "s");
+    layout.add(std::make_unique<AudioParameterBool>(ParameterID { pid::gatedJump, 1 }, "Gated Jump", true));
 
     return layout;
 }

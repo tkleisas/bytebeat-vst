@@ -16,7 +16,12 @@ namespace bbdvst
 constexpr int kNumPads = 16;
 constexpr int kPadFields = 11;
 constexpr int kNumMasterParams = 4;
-constexpr int kNumParams = kNumMasterParams + kNumPads * kPadFields; // 180
+constexpr int kPadStartBase = kNumMasterParams + kNumPads * kPadFields; // 180
+constexpr int kLfoModeIndex = kPadStartBase + kNumPads;                 // 196
+constexpr int kLfoShapeIndex = kLfoModeIndex + 1;
+constexpr int kLfoRateIndex = kLfoShapeIndex + 1;
+constexpr int kLfoDepthIndex = kLfoRateIndex + 1;
+constexpr int kNumParams = kLfoDepthIndex + 1;                          // 200
 
 namespace pid
 {
@@ -24,6 +29,10 @@ inline constexpr const char* masterVolume = "master_vol";
 inline constexpr const char* masterTone   = "master_tone";
 inline constexpr const char* masterDrive  = "master_drive";
 inline constexpr const char* noteBase     = "note_base";
+inline constexpr const char* lfoMode      = "lfo_mode";
+inline constexpr const char* lfoShape     = "lfo_shape";
+inline constexpr const char* lfoRate      = "lfo_rate";
+inline constexpr const char* lfoDepth     = "lfo_depth";
 }
 
 enum PadField
@@ -54,6 +63,16 @@ inline juce::String padParamId(int pad, int field)
     return "p" + juce::String(pad + 1) + "_" + fieldSuffix(field);
 }
 
+inline juce::String padStartParamId(int pad)
+{
+    return "p" + juce::String(pad + 1) + "_start";
+}
+
+inline juce::String padStartParamName(int pad)
+{
+    return "P" + juce::String(pad + 1) + " Start";
+}
+
 inline juce::String padParamName(int pad, int field)
 {
     static const char* const names[kPadFields] = {
@@ -73,6 +92,12 @@ inline std::vector<juce::String> allParamIds()
     for (int p = 0; p < kNumPads; ++p)
         for (int f = 0; f < kPadFields; ++f)
             ids.push_back(padParamId(p, f));
+    for (int p = 0; p < kNumPads; ++p)
+        ids.push_back(padStartParamId(p));
+    ids.push_back(pid::lfoMode);
+    ids.push_back(pid::lfoShape);
+    ids.push_back(pid::lfoRate);
+    ids.push_back(pid::lfoDepth);
     return ids;
 }
 
@@ -134,6 +159,21 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(
         addFloat(padParamId(p, kMacroC), padParamName(p, kMacroC), 0.0f, 100.0f, 50.0f, "%");
         addFloat(padParamId(p, kMacroD), padParamName(p, kMacroD), 0.0f, 100.0f, 50.0f, "%");
     }
+
+    for (int p = 0; p < kNumPads; ++p)
+        addFloat(padStartParamId(p), padStartParamName(p), 0.0f, 30.0f, 0.0f, "s");
+
+    layout.add(std::make_unique<AudioParameterChoice>(
+        ParameterID { pid::lfoMode, 1 }, "LFO Mode",
+        StringArray { "Off", "Start", "Cont" }, 0));
+    layout.add(std::make_unique<AudioParameterChoice>(
+        ParameterID { pid::lfoShape, 1 }, "LFO Shape",
+        StringArray { "Sine", "Tri", "Saw", "Square", "Random" }, 0));
+    NormalisableRange<float> rateRange(0.01f, 20.0f);
+    rateRange.setSkewForCentre(1.0f);
+    layout.add(std::make_unique<AudioParameterFloat>(
+        ParameterID { pid::lfoRate, 1 }, "LFO Rate", rateRange, 1.0f));
+    addFloat(pid::lfoDepth, "LFO Depth", 0.0f, 30.0f, 0.0f, "s");
 
     return layout;
 }
