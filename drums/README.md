@@ -127,9 +127,9 @@ cd bytebeat-vst
 The drum release assets are:
 
 ```
-dist/bytebeat-drums-0.2.0-mpc.zip
-dist/bytebeat-drums-0.2.0-linux-vst2.zip
-dist/bytebeat-drums-0.2.0-linux-vst3.zip
+dist/bytebeat-drums-0.2.1-mpc.zip
+dist/bytebeat-drums-0.2.1-linux-vst2.zip
+dist/bytebeat-drums-0.2.1-linux-vst3.zip
 ```
 
 `build.ps1` produces the corresponding Windows VST2/VST3 zips.
@@ -153,7 +153,6 @@ cp mpc/src/BytebeatCompile.h mpc/src/BytebeatVM.h \
    mpc/src/BytebeatEngine.h mpc/src/BytebeatLfo.h mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
-python3 tools/build.py "plugins/Bytebeat Drums" --target desktop
 ```
 
 The top-level `build.sh` and `build.ps1` do this automatically.

@@ -404,7 +404,7 @@ private:
         info.name         = "Bytebeat Drums";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', 'D');
-        info.version      = 200;
+        info.version      = 201;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;

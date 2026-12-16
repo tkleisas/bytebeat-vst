@@ -3,17 +3,17 @@ $ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SdkRepo = if ($env:SDK_REPO) { $env:SDK_REPO } else { "https://github.com/inmusic-software/mpc-plugin-builder-sdk.git" }
-$SdkCommit = if ($env:SDK_COMMIT) { $env:SDK_COMMIT } else { "a5949cf6fe2cbfb95bcbe0ddf1f7ef555e71f2be" }
+$SdkCommit = if ($env:SDK_COMMIT) { $env:SDK_COMMIT } else { "0e1866d2bb7d7527b4a1bde532aa754516bd0544" }
 $Python = if ($env:PYTHON) { $env:PYTHON } else { "python" }
 $SdkDir = if ($env:SDK_DIR) { $env:SDK_DIR } else { Join-Path $Root ".sdk" }
 $Dist = Join-Path $Root "dist"
 
 $MachineName = "Bytebeat Machine"
 $MachineSlug = "bytebeat-machine"
-$MachineVersion = "0.4.0"
+$MachineVersion = "0.4.1"
 $DrumsName = "Bytebeat Drums"
 $DrumsSlug = "bytebeat-drums"
-$DrumsVersion = "0.2.0"
+$DrumsVersion = "0.2.1"
 
 function Invoke-Checked {
     param([string]$Exe, [string[]]$Arguments)
@@ -64,9 +64,6 @@ function Build-MpcPlugin {
     Write-Host "-- building MPC (native + ARM32 + ARM64)"
     Invoke-Checked $Python (@($BuildScript, $PluginDir, "--target", "all") + $ZigArgs)
 
-    Write-Host "-- building desktop VST2"
-    Invoke-Checked $Python (@($BuildScript, $PluginDir, "--target", "desktop") + $ZigArgs)
-
     Write-Host "-- running host simulator test"
     $Native = Join-Path $PluginDir "build/native/$Slug.dll"
     if ((Test-Path $HostSim) -and (Test-Path $Native)) {
@@ -85,11 +82,15 @@ function Build-MpcPlugin {
     )
 
     Write-Host "-- packaging desktop VST2"
-    $Desktop = Join-Path $PluginDir "build/desktop/$Name"
-    if (Test-Path $Desktop) {
+    if (Test-Path $Native) {
         $DistDesktop = Join-Path $Dist "$Slug-desktop-VST2"
         if (Test-Path $DistDesktop) { Remove-Item -Recurse -Force $DistDesktop }
-        Copy-Item -Recurse $Desktop $DistDesktop
+        New-Item -ItemType Directory -Force -Path $DistDesktop | Out-Null
+        Copy-Item $Native (Join-Path $DistDesktop "$Slug.dll")
+        $OutDir = Join-Path $PluginDir "build/bokontep - VST - $Name"
+        Copy-Item (Join-Path $OutDir "plugin.json") (Join-Path $DistDesktop "plugin.json")
+        $Content = Join-Path $OutDir "Content"
+        if (Test-Path $Content) { Copy-Item -Recurse $Content (Join-Path $DistDesktop "Content") }
         Copy-Item (Join-Path $Root "LICENSE") $Dist
         Copy-Item (Join-Path $Root "NOTICE.md") $Dist
         Compress-Archive -Force -Path $DistDesktop, (Join-Path $Root "LICENSE"), (Join-Path $Root "NOTICE.md") `

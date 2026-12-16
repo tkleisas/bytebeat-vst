@@ -486,7 +486,7 @@ private:
         info.name         = "Bytebeat Machine";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', '1');
-        info.version      = 400;
+        info.version      = 401;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;

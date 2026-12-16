@@ -1,5 +1,16 @@
 # Changelog
 
+## Bytebeat Machine 0.4.1 / Bytebeat Drums 0.2.1
+
+- Refreshed the MPC touch interfaces for Plugin SDK 1.2: larger knobs, faders,
+  segmented switches, larger touch targets and lighter text.
+- Machine: Play Mode is now a menu knob (avoids clipped "Gated Free" text);
+  User Slot appears only when User Bank is on; Reset appears only in Trigger;
+  Gated Jump appears only in Gated Free.
+- Added Sounds mode tiles and Track Edit icons for both instruments.
+- Build scripts now use SDK 1.2; the generic desktop VST2 is packaged from the
+  SDK's native build.
+
 ## Bytebeat Machine 0.4.0
 
 - Added a **Start** offset in seconds, applied at note-on in Trigger and when

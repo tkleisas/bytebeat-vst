@@ -15,7 +15,11 @@
         },
         {
           "param": "User Slot",
-          "widget": "knob"
+          "widget": "knob",
+          "visibleWhen": {
+            "param": "User Bank",
+            "choice": "On"
+          }
         },
         {
           "param": "Mode",
@@ -28,7 +32,8 @@
         },
         {
           "param": "Play Mode",
-          "widget": "switch"
+          "widget": "knob",
+          "overlay": "menu"
         },
         {
           "param": "Run",
@@ -124,7 +129,8 @@
       "controls": [
         {
           "param": "Play Mode",
-          "widget": "switch"
+          "widget": "knob",
+          "overlay": "menu"
         },
         {
           "param": "Voices",
@@ -148,7 +154,11 @@
         },
         {
           "param": "Reset",
-          "widget": "switch"
+          "widget": "switch",
+          "visibleWhen": {
+            "param": "Play Mode",
+            "choice": "Trigger"
+          }
         },
         {
           "param": "Run",
@@ -199,7 +209,11 @@
         },
         {
           "param": "Gated Jump",
-          "widget": "switch"
+          "widget": "switch",
+          "visibleWhen": {
+            "param": "Play Mode",
+            "choice": "Gated Free"
+          }
         },
         {
           "widget": "text",
@@ -233,7 +247,11 @@
         },
         {
           "param": "User Slot",
-          "widget": "knob"
+          "widget": "knob",
+          "visibleWhen": {
+            "param": "User Bank",
+            "choice": "On"
+          }
         },
         {
           "widget": "text",

@@ -1,7 +1,8 @@
 {
   "name": "Bytebeat Drums",
   "manufacturer": "bokontep",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "sdk-version": "1.2",
   "format": "vst2",
   "kind": "instrument",
   "uid": "BbtD",

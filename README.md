@@ -143,8 +143,8 @@ Requires **MPC OS 3.10.1 or later** with **External Plugin Support** enabled:
 **Preferences → Enhancements (Beta)** → *Enable Enhancements* and *External
 Plugin Support*, then restart the MPC app.
 
-1. Take `bytebeat-machine-0.4.0-mpc.zip` and/or
-   `bytebeat-drums-0.2.0-mpc.zip` from the release (or build them) and unzip.
+1. Take `bytebeat-machine-0.4.1-mpc.zip` and/or
+   `bytebeat-drums-0.2.1-mpc.zip` from the release (or build them) and unzip.
 2. Copy the whole `bokontep - VST - Bytebeat Machine` and/or
    `bokontep - VST - Bytebeat Drums` folder into a folder named exactly
    `VST2 Plugins` at the root of a USB drive, SD card, or the MPC's internal
@@ -230,15 +230,15 @@ If Zig is not on `PATH`, install it with `pip install ziglang` and run
 ```bash
 git clone https://github.com/inmusic-software/mpc-plugin-builder-sdk.git .sdk
 cd .sdk
-git checkout a5949cf6fe2cbfb95bcbe0ddf1f7ef555e71f2be
+git checkout 0e1866d2bb7d7527b4a1bde532aa754516bd0544
 cp -a ../mpc "plugins/Bytebeat Machine"
 python3 tools/build.py "plugins/Bytebeat Machine" --target all
-python3 tools/build.py "plugins/Bytebeat Machine" --target desktop
 ```
 
 The MPC output folder is
-`plugins/Bytebeat Machine/build/bokontep - VST - Bytebeat Machine/`. The desktop
-VST2 is under `plugins/Bytebeat Machine/build/desktop/`.
+`plugins/Bytebeat Machine/build/bokontep - VST - Bytebeat Machine/`. The SDK's
+native build at `plugins/Bytebeat Machine/build/native/` is also a desktop VST2
+library; `build.sh` packages it as the generic desktop VST2 zip.
 
 For Bytebeat Drums, copy it separately and put the shared core headers next to
 its source (the SDK build has no outside include path):
@@ -249,7 +249,6 @@ cp ../mpc/src/BytebeatCompile.h ../mpc/src/BytebeatVM.h \
    ../mpc/src/BytebeatEngine.h ../mpc/src/BytebeatLfo.h ../mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
-python3 tools/build.py "plugins/Bytebeat Drums" --target desktop
 ```
 
 ### Windows
@@ -460,14 +459,14 @@ but do not gate it. Pitch tracking is on by default for new instances; turn
 
 ## Status
 
-**Bytebeat Machine v0.4.0**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
+**Bytebeat Machine v0.4.1**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
 VST3, native formula compiler/VM, bytebeat/signed/floatbeat/stereo, A–H macros,
 free/sync/trigger/gated-free modes, aftertouch, start/LFO modulation, 24 built-in
 formulas, user `.bb` files, MPC scripted UI, a VST3 editor with library/preview
 scope, and an optional QuickJS-NG JavaScript engine with Expression, Function
 and Script modes. Windows VST3 is built by CI.
 
-**Bytebeat Drums v0.2.0**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
+**Bytebeat Drums v0.2.1**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
 instrument with per-pad formulas, level/pan/tune/decay/choke/mode, per-pad start
 offsets, a shared start LFO, four macros, six shared factory kits, a 14-tab MPC
 UI and a 4×4 pad editor with kit browser and preview scope. Native VM only.

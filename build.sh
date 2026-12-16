@@ -5,18 +5,18 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SDK_REPO="${SDK_REPO:-https://github.com/inmusic-software/mpc-plugin-builder-sdk.git}"
-SDK_COMMIT="${SDK_COMMIT:-a5949cf6fe2cbfb95bcbe0ddf1f7ef555e71f2be}"
+SDK_COMMIT="${SDK_COMMIT:-0e1866d2bb7d7527b4a1bde532aa754516bd0544}"
 PYTHON="${PYTHON:-python3}"
 
 MACHINE_NAME="Bytebeat Machine"
 MACHINE_SRC="$ROOT/mpc"
 MACHINE_SLUG="bytebeat-machine"
-MACHINE_VERSION="0.4.0"
+MACHINE_VERSION="0.4.1"
 
 DRUMS_NAME="Bytebeat Drums"
 DRUMS_SRC="$ROOT/drums/mpc"
 DRUMS_SLUG="bytebeat-drums"
-DRUMS_VERSION="0.2.0"
+DRUMS_VERSION="0.2.1"
 
 if [ -n "${SDK_DIR:-}" ]; then
     case "$SDK_DIR" in
@@ -68,9 +68,6 @@ build_mpc_plugin()
     echo "-- building MPC (native + ARM32 + ARM64)"
     "$PYTHON" "$SDK_DIR/tools/build.py" "$plugin_dir" --target all "${ZIG_ARGS[@]}"
 
-    echo "-- building desktop VST2"
-    "$PYTHON" "$SDK_DIR/tools/build.py" "$plugin_dir" --target desktop "${ZIG_ARGS[@]}"
-
     echo "-- running host simulator test"
     local native=""
     for ext in so dylib dll; do
@@ -89,15 +86,18 @@ build_mpc_plugin()
     "$PYTHON" "$SDK_DIR/tools/package.py" "$plugin_dir" --out "$ROOT/dist"
 
     echo "-- packaging desktop VST2"
-    local desktop="$plugin_dir/build/desktop/$name"
-    if [ -d "$desktop" ]; then
-        local ddir="$ROOT/dist/$slug-desktop-VST2"
-        rm -rf "$ddir"
-        cp -a "$desktop" "$ddir"
-        cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/dist/"
-        ( cd "$ROOT/dist" && rm -f "$slug-$version-linux-vst2.zip" \
-            && zip -qr "$slug-$version-linux-vst2.zip" "$slug-desktop-VST2" LICENSE NOTICE.md )
+    local ddir="$ROOT/dist/$slug-desktop-VST2"
+    rm -rf "$ddir"
+    mkdir -p "$ddir"
+    cp "$native" "$ddir/$slug.${native##*.}"
+    local outdir="$plugin_dir/build/bokontep - VST - $name"
+    cp "$outdir/plugin.json" "$ddir/plugin.json"
+    if [ -d "$outdir/Content" ]; then
+        cp -a "$outdir/Content" "$ddir/Content"
     fi
+    cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/dist/"
+    ( cd "$ROOT/dist" && rm -f "$slug-$version-linux-vst2.zip" \
+        && zip -qr "$slug-$version-linux-vst2.zip" "$slug-desktop-VST2" LICENSE NOTICE.md )
 }
 
 build_mpc_plugin "$MACHINE_SRC" "$MACHINE_NAME" "$MACHINE_SLUG" "60,64,67" "$MACHINE_VERSION"
