@@ -1,7 +1,7 @@
 {
   "name": "Bytebeat Machine",
   "manufacturer": "bokontep",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "sdk-version": "1.2",
   "format": "vst2",
   "kind": "instrument",
@@ -11,7 +11,7 @@
   "category": "Synth",
   "file32": "VST/bytebeat-machine-arm32.so",
   "file64": "VST/bytebeat-machine-arm64.so",
-  "description": "Bytebeat instrument: JS-like formulas evaluated at a selectable 4-48 kHz clock, with bytebeat, signed bytebeat and floatbeat output, stereo formulas, A-H macros, free/sync/trigger/gated-free play modes, MIDI velocity and aftertouch, start-time and LFO modulation, and user .bb files from Content/Formulas. Built for MPC OS 3.10.1+ and desktop VST2 hosts.",
+  "description": "Bytebeat instrument: JS-like formulas evaluated at a selectable 4-48 kHz clock, with bytebeat, signed bytebeat and floatbeat output, stereo formulas, A-H macros, free/sync/trigger/gated-free play modes, MIDI velocity and aftertouch, start-time and LFO modulation, an on-screen formula keyboard, and user .bb files from Content/Formulas. Built for MPC OS 3.10.1+ and desktop VST2 hosts.",
   "author": "bokontep",
   "url": "https://github.com/tkleisas/bytebeat-vst",
   "license": "GPL-3.0-or-later"

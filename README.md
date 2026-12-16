@@ -70,6 +70,8 @@ affiliated with or endorsed by them.
   final soft clip.
 - **Built-in formula bank** plus user `.bb` files. The VST3 editor saves
   `.bb` files to a per-user folder and lists everything in that folder.
+- **MPC touch formula keyboard** on the EDIT page: type a formula with token
+  keys, LOAD the current formula, APPLY it, or DEL/CLR characters.
 - **Optional JavaScript engine** in the VST3, powered by QuickJS-NG. The MPC
   keeps the allocation-free native VM.
 - **Project state** contains the formula source, not just a bank index, so a
@@ -114,7 +116,10 @@ mpc/                    Bytebeat Machine: MPC + desktop VST2 plugin
   src/BytebeatVM.h      interpreter
   src/BytebeatEngine.h  clock, resampling, voices, tone
   src/Bytebeat.cpp      MPC shell, parameters, state, programs
+  src/EditKeys.h        touch formula keyboard key table
   src/FormulaLibrary.h  built-in formulas
+  skins/                hand-written MPC touch skin (formula keyboard tab)
+  browser_images/       Sounds mode tile and Track Edit icon
   Content/Formulas/     example .bb files and the user-formula README
   plugin.json, ui.json
 drums/                  Bytebeat Drums: MPC + desktop VST2 + VST3
@@ -143,7 +148,7 @@ Requires **MPC OS 3.10.1 or later** with **External Plugin Support** enabled:
 **Preferences → Enhancements (Beta)** → *Enable Enhancements* and *External
 Plugin Support*, then restart the MPC app.
 
-1. Take `bytebeat-machine-0.4.1-mpc.zip` and/or
+1. Take `bytebeat-machine-0.5.0-mpc.zip` and/or
    `bytebeat-drums-0.2.1-mpc.zip` from the release (or build them) and unzip.
 2. Copy the whole `bokontep - VST - Bytebeat Machine` and/or
    `bokontep - VST - Bytebeat Drums` folder into a folder named exactly
@@ -459,7 +464,7 @@ but do not gate it. Pitch tracking is on by default for new instances; turn
 
 ## Status
 
-**Bytebeat Machine v0.4.1**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
+**Bytebeat Machine v0.5.0**: MPC ARM32/ARM64 + desktop VST2 + Linux/Windows
 VST3, native formula compiler/VM, bytebeat/signed/floatbeat/stereo, A–H macros,
 free/sync/trigger/gated-free modes, aftertouch, start/LFO modulation, 24 built-in
 formulas, user `.bb` files, MPC scripted UI, a VST3 editor with library/preview

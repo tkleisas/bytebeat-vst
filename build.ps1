@@ -10,7 +10,7 @@ $Dist = Join-Path $Root "dist"
 
 $MachineName = "Bytebeat Machine"
 $MachineSlug = "bytebeat-machine"
-$MachineVersion = "0.4.1"
+$MachineVersion = "0.5.0"
 $DrumsName = "Bytebeat Drums"
 $DrumsSlug = "bytebeat-drums"
 $DrumsVersion = "0.2.1"

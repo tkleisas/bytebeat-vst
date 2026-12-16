@@ -1,5 +1,18 @@
 # Changelog
 
+## Bytebeat Machine 0.5.0
+
+- Added an experimental **on-screen formula keyboard** on the 6th MPC function
+  key (`EDIT`). It provides letter, digit, operator and function keys, a live
+  expression/status display, and LOAD, APPLY, DEL and CLR actions.
+- The edited source is compiled when APPLY is pressed, played immediately, and
+  saved with the project state. Selecting a library formula returns to normal
+  formula selection.
+- Formula keyboard support uses 7 hidden row-choice parameters plus display
+  parameters; parameter order for existing parameters is unchanged.
+- The MPC touch UI now uses a hand-written skin under `mpc/skins/`; the build
+  regenerates the base pages only when that folder is absent.
+
 ## Bytebeat Machine 0.4.1 / Bytebeat Drums 0.2.1
 
 - Refreshed the MPC touch interfaces for Plugin SDK 1.2: larger knobs, faders,

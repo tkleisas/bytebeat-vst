@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 bokontep
 //
-// The MPC has no plugin windows and no text-valued parameters, so formulas are
-// selected from a built-in bank or from .bb files placed in Content/Formulas/.
-// The VST3 build in vst3/ shares the same engine and adds a code editor.
+// The MPC has no plugin windows and no text-valued parameters, so formulas can
+// be selected from the built-in bank, loaded from .bb files in Content/Formulas/,
+// or entered with the hand-written touch keyboard on the EDIT tab. The VST3
+// build in vst3/ shares the same engine and adds a full code editor.
 
 #include "mpc_plugin.h"
 #include "dsp/math.h"
@@ -17,6 +18,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -32,6 +34,7 @@
 #include "BytebeatCompile.h"
 #include "BytebeatEngine.h"
 #include "BytebeatLfo.h"
+#include "EditKeys.h"
 #include "FormulaLibrary.h"
 
 namespace
@@ -39,6 +42,8 @@ namespace
 
 constexpr int kMaxUserFormulas = 32;
 constexpr int kMaxNameLength = 64;
+constexpr int kEditTextMax = 128;
+constexpr int kEditProgramLimit = 128;
 
 enum ParamIndex
 {
@@ -78,10 +83,20 @@ enum ParamIndex
     kLfoRate,
     kLfoDepth,
     kGatedJump,
+    kEditRow1,
+    kEditRow2,
+    kEditRow3,
+    kEditRow4,
+    kEditRow5,
+    kEditRow6,
+    kEditRow7,
+    kEditText,
+    kEditStatus,
     kNumParams
 };
 
-constexpr int kLfoModes = 3;
+constexpr int kEditRowBase = (int)kEditRow1;
+constexpr int kEditRows = 7;
 
 int64_t secondsToTicks(float seconds, double clockRate)
 {
@@ -232,6 +247,30 @@ public:
         addParam(floatParam("lfo_depth", "LFO Depth", 0.0f, 30.0f, 0.0f, "s", 2));
         addParam(boolParam ("gated_jump", "Gated Jump", true));
 
+        for (int r = 0; r < bytebeat_edit::kRows; ++r)
+        {
+            std::vector<std::string> choices;
+            choices.reserve((size_t)bytebeat_edit::kChoiceCount);
+            choices.push_back("None");
+            for (int c = 0; c < bytebeat_edit::kCols; ++c)
+                choices.push_back(bytebeat_edit::kKeys[r][c].label);
+            char id[24];
+            char name[24];
+            std::snprintf(id, sizeof(id), "edit_row%d", r + 1);
+            std::snprintf(name, sizeof(name), "Edit Row %d", r + 1);
+            mpc::Param row = choiceParam(id, name, choices, 0);
+            row.automatable = false;
+            addParam(row);
+        }
+        {
+            mpc::Param et = intParam("edit_text", "Edit Text", 0, 999, 0);
+            et.automatable = false;
+            addParam(et);
+            mpc::Param es = intParam("edit_status", "Edit Status", 0, 999, 0);
+            es.automatable = false;
+            addParam(es);
+        }
+
         if (numParams() != kNumParams)
             mpc::log("Bytebeat: parameter count mismatch (%d vs %d)", numParams(), (int)kNumParams);
 
@@ -261,6 +300,7 @@ public:
             storedMode_.store(stagedMode_, std::memory_order_release);
             storedRate_.store(stagedRate_, std::memory_order_release);
             useStored_.store(true, std::memory_order_release);
+            useEdited_.store(false, std::memory_order_release);
             storedSource_ = std::move(stagedSource_);
             storedName_ = std::move(stagedName_);
         }
@@ -274,7 +314,27 @@ public:
 
     void parameterChanged(int index, float plainValue) override
     {
-        (void)plainValue;
+        if (index == kEditText || index == kEditStatus)
+            return;
+        if (index >= kEditRowBase && index < kEditRowBase + kEditRows)
+        {
+            const int step = (int)std::lround(plainValue);
+            if (step <= 0 || step > bytebeat_edit::kCols)
+                return;
+            const auto& key = bytebeat_edit::kKeys[index - kEditRowBase][step - 1];
+            switch (key.action)
+            {
+                case bytebeat_edit::kApply:     applyEditBuffer(); break;
+                case bytebeat_edit::kLoad:      loadEditBuffer(); break;
+                case bytebeat_edit::kBackspace: backspaceEditBuffer(); break;
+                case bytebeat_edit::kClear:     clearEditBuffer(); break;
+                case bytebeat_edit::kInsert:
+                default:                       appendEditBuffer(key.text); break;
+            }
+            bumpEditDisplays();
+            return;
+        }
+
         switch (index)
         {
             case kFormula:
@@ -282,6 +342,7 @@ public:
             case kUserSlot:
                 selectionDirty_.store(true, std::memory_order_release);
                 useStored_.store(false, std::memory_order_release);
+                useEdited_.store(false, std::memory_order_release);
                 break;
             default:
                 break;
@@ -350,6 +411,23 @@ public:
             return true;
         }
 
+        if (index == kEditText)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            std::string shown = editText_;
+            if (shown.size() > 27)
+                shown = "..." + shown.substr(shown.size() - 24);
+            out = "> " + shown + "_";
+            return true;
+        }
+
+        if (index == kEditStatus)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            out = editStatus_;
+            return true;
+        }
+
         return false;
     }
 
@@ -359,8 +437,22 @@ public:
         std::string name;
         int mode = bytebeat::kOutBytebeat;
         int rate = 8000;
+        std::string editedSource;
 
-        if (useStored_.load(std::memory_order_acquire) && !storedSource_.empty())
+        if (useEdited_.load(std::memory_order_acquire))
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editedSource = editText_;
+        }
+
+        if (useEdited_.load(std::memory_order_acquire) && !editedSource.empty())
+        {
+            source = &editedSource;
+            name = "Edited";
+            mode = editedMode_.load(std::memory_order_acquire);
+            rate = editedRate_.load(std::memory_order_acquire);
+        }
+        else if (useStored_.load(std::memory_order_acquire) && !storedSource_.empty())
         {
             source = &storedSource_;
             name = storedName_;
@@ -446,6 +538,12 @@ public:
         const std::string name((const char*)(data + 20), nameLen);
         const std::string source((const char*)(data + 20 + nameLen), srcLen);
 
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editText_ = source;
+            editStatus_ = "Loaded from project";
+        }
+
         bytebeat::FormulaMeta meta;
         auto result = bytebeat::compile(source, &meta);
         if (!result.ok)
@@ -466,6 +564,121 @@ public:
     }
 
 private:
+    void bumpEditDisplays()
+    {
+        const int t = (getInt(kEditText) + 1) % 1000;
+        set(kEditText, (float)t);
+        notifyHostParameterChanged(kEditText);
+        const int st = (getInt(kEditStatus) + 1) % 1000;
+        set(kEditStatus, (float)st);
+        notifyHostParameterChanged(kEditStatus);
+    }
+
+    void appendEditBuffer(const char* text)
+    {
+        if (text == nullptr || text[0] == '\0') return;
+        const size_t len = std::strlen(text);
+        std::lock_guard<std::mutex> lock(editMutex_);
+        if (editText_.size() + len > (size_t)kEditTextMax)
+        {
+            editStatus_ = "Editor full (128)";
+            return;
+        }
+        editText_.append(text, len);
+        editStatus_ = "Editing - APPLY";
+    }
+
+    void backspaceEditBuffer()
+    {
+        std::lock_guard<std::mutex> lock(editMutex_);
+        if (!editText_.empty())
+            editText_.pop_back();
+        editStatus_ = editText_.empty() ? "Empty - LOAD or type" : "Editing - APPLY";
+    }
+
+    void clearEditBuffer()
+    {
+        std::lock_guard<std::mutex> lock(editMutex_);
+        editText_.clear();
+        editStatus_ = "Empty - LOAD or type";
+    }
+
+    void loadEditBuffer()
+    {
+        const FormulaEntry* e = selectedEntry();
+        std::string source;
+        std::string name;
+        if (e != nullptr)
+        {
+            source = e->source;
+            name = e->name;
+        }
+        else
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            source = storedSource_;
+            name = storedName_;
+        }
+        std::lock_guard<std::mutex> lock(editMutex_);
+        if (source.empty())
+        {
+            editStatus_ = "No formula to load";
+            return;
+        }
+        editText_ = std::move(source);
+        editStatus_ = "Loaded: " + name.substr(0, 20);
+        if (editText_.size() > (size_t)kEditTextMax)
+            editStatus_ = "Loaded - source long";
+    }
+
+    void applyEditBuffer()
+    {
+        std::string source;
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            source = editText_;
+        }
+        if (source.empty())
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Nothing to apply";
+            return;
+        }
+        if (editPrograms_.size() >= (size_t)kEditProgramLimit)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Apply limit - reload";
+            return;
+        }
+
+        bytebeat::FormulaMeta meta;
+        auto result = bytebeat::compile(source, &meta);
+        if (!result.ok)
+        {
+            std::string msg = result.error.message;
+            if (msg.size() > 32) msg = msg.substr(0, 29) + "...";
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Err L" + std::to_string(result.error.line) + ": " + msg;
+            return;
+        }
+
+        const bytebeat::Program* raw = result.program.get();
+        editPrograms_.push_back(std::move(result.program));
+        const int newMode = meta.mode.empty() ? bytebeat::kOutBytebeat : modeFromName(meta.mode);
+        int newRate = meta.rate > 0 ? meta.rate : 8000;
+        if (newRate < 1000 || newRate > 192000) newRate = 8000;
+        editedMode_.store(newMode, std::memory_order_release);
+        editedRate_.store(newRate, std::memory_order_release);
+        editedProgram_.store(raw, std::memory_order_release);
+        useStored_.store(false, std::memory_order_release);
+        useEdited_.store(true, std::memory_order_release);
+        selectionDirty_.store(true, std::memory_order_release);
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Applied";
+        }
+    }
+
     void handleMidi(const mpc::MidiEvent& ev)
     {
         if (ev.isNoteOn())
@@ -486,7 +699,7 @@ private:
         info.name         = "Bytebeat Machine";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', '1');
-        info.version      = 401;
+        info.version      = 500;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -603,10 +816,16 @@ private:
 
     void refreshSelection()
     {
+        const bool editedOn = useEdited_.load(std::memory_order_acquire)
+                              && editedProgram_.load(std::memory_order_acquire) != nullptr;
+        const bool storedOn = useStored_.load(std::memory_order_acquire)
+                              && storedProgram_ != nullptr;
         const FormulaEntry* e = selectedEntry();
         int status = 0;
 
-        if (e == nullptr)
+        if (editedOn || storedOn)
+            status = 0;
+        else if (e == nullptr)
         {
             status = 2000;
             if (!getBool(kUserBank)) status = 3000;
@@ -630,9 +849,15 @@ private:
         bytebeat::Settings s;
 
         const FormulaEntry* entry = selectedEntry();
+        const bool editedOn = useEdited_.load(std::memory_order_acquire);
+        const bytebeat::Program* editedProgram = editedOn ? editedProgram_.load(std::memory_order_acquire) : nullptr;
         s.program = nullptr;
 
-        if (useStored_.load(std::memory_order_acquire) && storedProgram_ != nullptr)
+        if (editedProgram != nullptr)
+        {
+            s.program = editedProgram;
+        }
+        else if (useStored_.load(std::memory_order_acquire) && storedProgram_ != nullptr)
         {
             s.program = storedProgram_.get();
         }
@@ -657,6 +882,13 @@ private:
                 outputMode = storedMode_.load(std::memory_order_acquire);
             if (getInt(kClock) == 0)
                 rate = storedRate_.load(std::memory_order_acquire);
+        }
+        if (editedProgram != nullptr)
+        {
+            if (modeChoice == 0)
+                outputMode = editedMode_.load(std::memory_order_acquire);
+            if (getInt(kClock) == 0)
+                rate = editedRate_.load(std::memory_order_acquire);
         }
 
         const int clockChoice = getInt(kClock);
@@ -779,6 +1011,14 @@ private:
     std::atomic<bool> stagedValid_ { false };
     std::atomic<int>  status_ { 0 };
     std::atomic<int>  statusHoldBlocks_ { 0 };
+    std::mutex editMutex_;
+    std::string editText_;
+    std::string editStatus_ { "LOAD or type, then APPLY" };
+    std::vector<std::unique_ptr<bytebeat::Program>> editPrograms_;
+    std::atomic<const bytebeat::Program*> editedProgram_ { nullptr };
+    std::atomic<bool> useEdited_ { false };
+    std::atomic<int>  editedMode_ { bytebeat::kOutBytebeat };
+    std::atomic<int>  editedRate_ { 8000 };
     std::atomic<int>  storedMode_ { bytebeat::kOutBytebeat };
     std::atomic<int>  storedRate_ { 8000 };
 
