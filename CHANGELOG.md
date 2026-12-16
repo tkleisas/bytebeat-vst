@@ -1,5 +1,19 @@
 # Changelog
 
+## Bytebeat Drums 0.3.0
+
+- Added an experimental **on-screen formula keyboard** on the 15th tab (`EDIT`).
+  It edits the selected pad's formula with the same token keys as Bytebeat
+  Machine and applies it as a per-pad **Custom** formula.
+- Added an **Edit Pad** selector on the EDIT page; LOAD copies that pad's
+  current formula (including Custom), APPLY compiles and plays it, and DEL/CLR
+  edit the buffer.
+- Custom per-pad formulas are compiled into project state (`BDF1` block) and
+  survive project reload. User kits still store the standard pad settings;
+  custom formula text is project-level in this prototype.
+- Added the Custom choice at the end of each pad's formula menu; existing
+  formula indices are unchanged.
+
 ## Bytebeat Machine 0.5.0
 
 - Added an experimental **on-screen formula keyboard** on the 6th MPC function

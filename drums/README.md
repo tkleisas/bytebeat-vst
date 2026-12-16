@@ -39,7 +39,7 @@ Ambient pad still stops quickly when a pad in its choke group triggers.
 
 ## UI pages
 
-The MPC UI has fourteen tabs:
+The MPC UI has fifteen tabs:
 
 - **P1-4 F / P5-8 F / P9-12 F / P13-16 F** — formula, level, pan and tune for
   four pads. The four knobs in each column belong to one pad, so the Q-Link
@@ -52,6 +52,10 @@ The MPC UI has fourteen tabs:
   LFO and master settings into that slot. User kits are saved in the MPC project state.
 - **MASTER** — master volume, tone, drive, note base, status, the shared LFO
   (mode/shape/rate/depth) and the kit information text.
+- **EDIT** — on-screen formula keyboard: choose the pad with **Edit Pad**,
+  LOAD the pad's current formula, type a new expression, and press APPLY to
+  store it as that pad's **Custom** formula. DEL/CLR edit the buffer. Custom
+  formula text is saved in the project state.
 
 The formula knobs open a menu of the built-in bank plus the `.bb` files in
 `Content/Formulas/`. The choke knobs open the group menu; mode is a two-way
@@ -91,8 +95,10 @@ Factory programs:
 | Glitch Kit | Very short digital/noise bursts and chokes. |
 
 Kits are normal MPC programs and now include per-pad Start values and the LFO
-settings. The host's program browser changes them at once. You can also use the
-KIT page without the program browser:
+settings. The host's program browser changes them at once. Custom formula text
+from the EDIT page is stored in the project state, not inside the four user kit
+slots; a user kit stores the pad's **Custom** formula selection and all pad
+settings. You can also use the KIT page without the program browser:
 select a factory or user kit and tap **Load Kit**. To save the current sound,
 select **User 1–4** in the Kit menu and tap **Save Kit**; the four user slots
 are stored in the project state. (If a factory kit is selected when you tap
@@ -127,9 +133,9 @@ cd bytebeat-vst
 The drum release assets are:
 
 ```
-dist/bytebeat-drums-0.2.1-mpc.zip
-dist/bytebeat-drums-0.2.1-linux-vst2.zip
-dist/bytebeat-drums-0.2.1-linux-vst3.zip
+dist/bytebeat-drums-0.3.0-mpc.zip
+dist/bytebeat-drums-0.3.0-linux-vst2.zip
+dist/bytebeat-drums-0.3.0-linux-vst3.zip
 ```
 
 `build.ps1` produces the corresponding Windows VST2/VST3 zips.
@@ -150,7 +156,7 @@ include path, so copy the core next to the drum source:
 ```bash
 cp -a drums/mpc "plugins/Bytebeat Drums"
 cp mpc/src/BytebeatCompile.h mpc/src/BytebeatVM.h \
-   mpc/src/BytebeatEngine.h mpc/src/BytebeatLfo.h mpc/src/FormulaLibrary.h \
+   mpc/src/BytebeatEngine.h mpc/src/BytebeatLfo.h mpc/src/EditKeys.h mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
 ```
@@ -171,3 +177,4 @@ VM in the MPC, VST2 and VST3 builds.
 
 SPDX-License-Identifier: GPL-3.0-or-later. Copyright (C) 2026 bokontep. The MPC
 Plugin SDK is MIT; see `Content/THIRD_PARTY_LICENSES.txt`.
+

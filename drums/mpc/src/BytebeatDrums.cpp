@@ -20,6 +20,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,6 +37,7 @@
 #include "BytebeatEngine.h"
 #include "BytebeatLfo.h"
 #include "DrumKits.h"
+#include "EditKeys.h"
 #include "FormulaLibrary.h"
 
 namespace
@@ -51,8 +53,15 @@ constexpr int kLfoMode = kPadStartBase + kPads;                 // 200
 constexpr int kLfoShape = kLfoMode + 1;
 constexpr int kLfoRate = kLfoShape + 1;
 constexpr int kLfoDepth = kLfoRate + 1;
-constexpr int kNumParams = kLfoDepth + 1;                       // 204
+constexpr int kKitParamEnd = kLfoDepth + 1;                     // 204
+constexpr int kEditPad = kKitParamEnd;                          // 204
+constexpr int kEditRowBase = kEditPad + 1;                      // 205
+constexpr int kEditText = kEditRowBase + bytebeat_edit::kRows;  // 212
+constexpr int kEditStatus = kEditText + 1;                      // 213
+constexpr int kNumParams = kEditStatus + 1;                     // 214
 constexpr int kUserKitParams = (kPadBase + kPads * kPadFields) + kPads + 4; // 201
+constexpr int kEditTextMax = 128;
+constexpr int kEditProgramLimit = 64;
 constexpr int kMaxUserFormulas = 32;
 constexpr int kMaxNameLength = 64;
 constexpr int kTempBlock = 8192;
@@ -85,7 +94,7 @@ constexpr int padStartParam(int pad)
 constexpr int userKitIndex(int param)
 {
     if (param < kPadParamCount) return param;
-    if (param >= kPadStartBase && param < kNumParams)
+    if (param >= kPadStartBase && param < kKitParamEnd)
         return kPadParamCount + (param - kPadStartBase);
     return -1;
 }
@@ -190,6 +199,10 @@ public:
         using namespace mpc;
 
         buildBank();
+        customFormulaIndex_ = (int)formulaNames_.size();
+        formulaNames_.push_back("Custom");
+        for (int p = 0; p < kPads; ++p)
+            customState_[(size_t)p].store(nullptr, std::memory_order_relaxed);
 
         mpc::Param status = intParam("status", "Status", 0, 9999, 0);
         status.automatable = false;
@@ -270,6 +283,38 @@ public:
         addParam(logParam("lfo_rate", "LFO Rate", 0.01f, 20.0f, 1.0f, "Hz", 2));
         addParam(floatParam("lfo_depth", "LFO Depth", 0.0f, 30.0f, 0.0f, "s", 2));
 
+        {
+            std::vector<std::string> padChoices;
+            for (int p = 0; p < kPads; ++p)
+                padChoices.push_back("P" + std::to_string(p + 1));
+            mpc::Param ep = choiceParam("edit_pad", "Edit Pad", padChoices, 0);
+            ep.automatable = false;
+            addParam(ep);
+        }
+        for (int r = 0; r < bytebeat_edit::kRows; ++r)
+        {
+            std::vector<std::string> choices;
+            choices.reserve((size_t)bytebeat_edit::kChoiceCount);
+            choices.push_back("None");
+            for (int c = 0; c < bytebeat_edit::kCols; ++c)
+                choices.push_back(bytebeat_edit::kKeys[r][c].label);
+            char id[24];
+            char name[24];
+            std::snprintf(id, sizeof(id), "edit_row%d", r + 1);
+            std::snprintf(name, sizeof(name), "Edit Row %d", r + 1);
+            mpc::Param row = choiceParam(id, name, choices, 0);
+            row.automatable = false;
+            addParam(row);
+        }
+        {
+            mpc::Param et = intParam("edit_text", "Edit Text", 0, 999, 0);
+            et.automatable = false;
+            addParam(et);
+            mpc::Param es = intParam("edit_status", "Edit Status", 0, 999, 0);
+            es.automatable = false;
+            addParam(es);
+        }
+
         if (numParams() != kNumParams)
             mpc::log("BytebeatDrums: parameter count mismatch (%d vs %d)", numParams(), (int)kNumParams);
 
@@ -296,6 +341,35 @@ public:
             pads_[p].choking = false;
             pads_[p].oneShot = false;
             pads_[p].lastNote = clampInt(getInt(kNoteBase) + p, 0, 127);
+        }
+    }
+
+    void parameterChanged(int index, float plainValue) override
+    {
+        if (index == kEditText || index == kEditStatus)
+            return;
+        if (index == kEditPad)
+        {
+            loadEditBufferForPad(editPadIndex());
+            bumpEditDisplays();
+            return;
+        }
+        if (index >= kEditRowBase && index < kEditRowBase + bytebeat_edit::kRows)
+        {
+            const int step = (int)std::lround(plainValue);
+            if (step <= 0 || step > bytebeat_edit::kCols)
+                return;
+            const auto& key = bytebeat_edit::kKeys[index - kEditRowBase][step - 1];
+            switch (key.action)
+            {
+                case bytebeat_edit::kApply:     applyEditBuffer(); break;
+                case bytebeat_edit::kLoad:      loadEditBufferForPad(editPadIndex()); break;
+                case bytebeat_edit::kBackspace: backspaceEditBuffer(); break;
+                case bytebeat_edit::kClear:     clearEditBuffer(); break;
+                case bytebeat_edit::kInsert:
+                default:                       appendEditBuffer(key.text); break;
+            }
+            bumpEditDisplays();
         }
     }
 
@@ -363,17 +437,43 @@ public:
 
     bool formatValue(int index, float plainValue, std::string& out) override
     {
-        if (index != kStatus) return false;
-
-        const int code = (int)std::lround(plainValue);
-        if (code == 0) out = "OK";
-        else if (code >= 1000 && code < 2000) out = "Err L" + std::to_string(code - 1000);
-        else if (code == 2000) out = "No formula";
-        else out = "Error";
-        return true;
+        if (index == kStatus)
+        {
+            const int code = (int)std::lround(plainValue);
+            if (code == 0) out = "OK";
+            else if (code >= 1000 && code < 2000) out = "Err L" + std::to_string(code - 1000);
+            else if (code == 2000) out = "No formula";
+            else out = "Error";
+            return true;
+        }
+        if (index == kEditText)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            std::string shown = editText_;
+            if (shown.size() > 27)
+                shown = "..." + shown.substr(shown.size() - 24);
+            out = "> " + shown + "_";
+            return true;
+        }
+        if (index == kEditStatus)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            out = editStatus_;
+            return true;
+        }
+        return false;
     }
 
 private:
+    struct CustomState
+    {
+        std::unique_ptr<bytebeat::Program> program;
+        int mode = bytebeat::kOutBytebeat;
+        int rate = 8000;
+        int errorLine = 0;
+        bool ok = false;
+    };
+
     struct Pad
     {
         bytebeat::Engine engine;
@@ -404,7 +504,7 @@ private:
         info.name         = "Bytebeat Drums";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'b', 't', 'D');
-        info.version      = 201;
+        info.version      = 300;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;
@@ -496,12 +596,35 @@ private:
     bytebeat::Settings makePadSettings(int pad) const
     {
         bytebeat::Settings s;
-        const FormulaEntry* e = entryForPad(pad);
+        const int formulaIdx = getInt(padParam(pad, kFormula));
+        const bool customSelected = formulaIdx == customFormulaIndex_;
+        const CustomState* custom = customSelected
+                                    ? customState_[(size_t)pad].load(std::memory_order_acquire)
+                                    : nullptr;
+        const FormulaEntry* e = customSelected ? nullptr : entryForPad(pad);
 
-        s.program = programForPad(pad);
+        if (customSelected)
+        {
+            if (custom != nullptr && custom->ok && custom->program != nullptr)
+            {
+                s.program = custom->program.get();
+                s.outputMode = custom->mode;
+                s.clockRate = (double)custom->rate;
+            }
+            else
+            {
+                s.program = fallback_.ok ? fallback_.program.get() : nullptr;
+                s.outputMode = fallback_.mode;
+                s.clockRate = (double)fallback_.rate;
+            }
+        }
+        else
+        {
+            s.program = programForPad(pad);
+            s.outputMode = e != nullptr ? e->mode : bytebeat::kOutBytebeat;
+            s.clockRate = e != nullptr ? (double)e->rate : 8000.0;
+        }
         s.evaluator = nullptr;
-        s.outputMode = e != nullptr ? e->mode : bytebeat::kOutBytebeat;
-        s.clockRate = e != nullptr ? (double)e->rate : 8000.0;
 
         const float tune = get(padParam(pad, kTune));
         s.speed = std::pow(2.0, (double)tune / 12.0);
@@ -563,6 +686,21 @@ private:
         for (int p = 0; p < kPads; ++p)
         {
             const int idx = getInt(padParam(p, kFormula));
+            if (idx == customFormulaIndex_)
+            {
+                const CustomState* cs = customState_[(size_t)p].load(std::memory_order_acquire);
+                if (cs == nullptr)
+                {
+                    code = 2000;
+                    break;
+                }
+                if (!cs->ok)
+                {
+                    code = cs->errorLine > 0 ? 1000 + std::min(999, cs->errorLine) : 2000;
+                    break;
+                }
+                continue;
+            }
             if (idx < 0 || idx >= (int)bank_.size())
             {
                 code = 2000;
@@ -578,6 +716,176 @@ private:
 
         if (getInt(kStatus) != code)
             set(kStatus, (float)code);
+    }
+
+    int editPadIndex() const
+    {
+        return std::clamp(getInt(kEditPad), 0, kPads - 1);
+    }
+
+    void bumpEditDisplays()
+    {
+        const int t = (getInt(kEditText) + 1) % 1000;
+        set(kEditText, (float)t);
+        notifyHostParameterChanged(kEditText);
+        const int st = (getInt(kEditStatus) + 1) % 1000;
+        set(kEditStatus, (float)st);
+        notifyHostParameterChanged(kEditStatus);
+    }
+
+    void appendEditBuffer(const char* text)
+    {
+        if (text == nullptr || text[0] == '\0') return;
+        const size_t len = std::strlen(text);
+        std::lock_guard<std::mutex> lock(editMutex_);
+        if (editText_.size() + len > (size_t)kEditTextMax)
+        {
+            editStatus_ = "Editor full (128 chars)";
+            return;
+        }
+        editText_.append(text, len);
+        editStatus_ = "Editing - APPLY";
+    }
+
+    void backspaceEditBuffer()
+    {
+        std::lock_guard<std::mutex> lock(editMutex_);
+        if (!editText_.empty()) editText_.pop_back();
+        editStatus_ = editText_.empty() ? "Empty - LOAD or type" : "Editing - APPLY";
+    }
+
+    void clearEditBuffer()
+    {
+        std::lock_guard<std::mutex> lock(editMutex_);
+        editText_.clear();
+        editStatus_ = "Empty - LOAD or type";
+    }
+
+    bool compileCustomState(const std::string& source, std::unique_ptr<CustomState>& out)
+    {
+        out = std::make_unique<CustomState>();
+        if (source.empty()) return false;
+        bytebeat::FormulaMeta meta;
+        auto result = bytebeat::compile(source, &meta);
+        if (!result.ok)
+        {
+            out->ok = false;
+            out->errorLine = result.error.line;
+            return false;
+        }
+        out->program = std::move(result.program);
+        out->ok = true;
+        out->errorLine = 0;
+        out->mode = meta.mode.empty() ? bytebeat::kOutBytebeat : modeFromName(meta.mode);
+        int r = meta.rate > 0 ? meta.rate : 8000;
+        if (r < 1000 || r > 192000) r = 8000;
+        out->rate = r;
+        return true;
+    }
+
+    void publishCustomState(int pad, std::unique_ptr<CustomState> state)
+    {
+        const CustomState* raw = state.get();
+        customStatePool_[(size_t)pad].push_back(std::move(state));
+        customState_[(size_t)pad].store(raw, std::memory_order_release);
+    }
+
+    void setCustomSources(const std::array<std::string, kPads>& sources)
+    {
+        for (int p = 0; p < kPads; ++p)
+        {
+            std::unique_ptr<CustomState> state;
+            compileCustomState(sources[(size_t)p], state);
+            publishCustomState(p, std::move(state));
+        }
+        std::lock_guard<std::mutex> lock(editMutex_);
+        customSource_ = sources;
+    }
+
+    void clearCustomSources()
+    {
+        for (int p = 0; p < kPads; ++p)
+            customState_[(size_t)p].store(nullptr, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(editMutex_);
+        for (auto& s : customSource_) s.clear();
+    }
+
+    void loadEditBufferForPad(int pad)
+    {
+        pad = std::clamp(pad, 0, kPads - 1);
+        const int idx = getInt(padParam(pad, kFormula));
+        std::string source;
+        std::string status;
+        char pname[8];
+        std::snprintf(pname, sizeof(pname), "P%d", pad + 1);
+        if (idx == customFormulaIndex_)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            source = customSource_[(size_t)pad];
+            status = std::string("Loaded ") + pname + " custom";
+        }
+        else if (idx >= 0 && idx < (int)bank_.size())
+        {
+            source = bank_[(size_t)idx].source;
+            status = std::string("Loaded ") + pname;
+        }
+        else
+        {
+            status = "No formula";
+        }
+        std::lock_guard<std::mutex> lock(editMutex_);
+        editText_ = std::move(source);
+        if (editText_.empty())
+            editStatus_ = status == "No formula" ? status : "Empty - LOAD or type";
+        else
+            editStatus_ = editText_.size() > (size_t)kEditTextMax ? "Loaded - source long" : status;
+    }
+
+    void applyEditBuffer()
+    {
+        const int pad = editPadIndex();
+        std::string source;
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            source = editText_;
+        }
+        if (source.empty())
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Nothing to apply";
+            return;
+        }
+        if (customStatePool_[(size_t)pad].size() >= (size_t)kEditProgramLimit)
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = "Apply limit - reload";
+            return;
+        }
+
+        std::unique_ptr<CustomState> state;
+        if (!compileCustomState(source, state))
+        {
+            char pname[8];
+            std::snprintf(pname, sizeof(pname), "P%d", pad + 1);
+            std::string msg = std::string("Err ") + pname + " L" + std::to_string(state->errorLine);
+            std::lock_guard<std::mutex> lock(editMutex_);
+            editStatus_ = msg;
+            return;
+        }
+        publishCustomState(pad, std::move(state));
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            customSource_[(size_t)pad] = source;
+            char pname[16];
+            std::snprintf(pname, sizeof(pname), "Applied P%d", pad + 1);
+            editStatus_ = pname;
+        }
+        const int param = padParam(pad, kFormula);
+        if (getInt(param) != customFormulaIndex_)
+        {
+            set(param, (float)customFormulaIndex_);
+            notifyHostParameterChanged(param);
+        }
     }
 
     void handleMidi(const mpc::MidiEvent& ev)
@@ -748,7 +1056,7 @@ private:
             {
                 for (int i = 0; i < (int)kKit; ++i)
                     user[(size_t)i].store(factoryKits_[0][(size_t)i], std::memory_order_relaxed);
-                for (int p = kPadStartBase; p < kNumParams; ++p)
+                for (int p = kPadStartBase; p < kKitParamEnd; ++p)
                 {
                     const int i = userKitIndex(p);
                     user[(size_t)i].store(factoryKits_[0][(size_t)p], std::memory_order_relaxed);
@@ -777,9 +1085,9 @@ private:
         if (index >= 0 && index < (int)factoryKits_.size())
         {
             const auto& values = factoryKits_[(size_t)index];
-            for (int p = 0; p < kNumParams; ++p)
+            for (int p = 0; p < kKitParamEnd; ++p)
             {
-                if (p < kKit || (p >= kPadStartBase && p < kNumParams))
+                if (p < kKit || (p >= kPadStartBase && p < kKitParamEnd))
                     set(p, values[(size_t)p]);
             }
         }
@@ -835,6 +1143,32 @@ private:
                 p[off++] = (uint8_t)((bits >> 24) & 0xff);
             }
         }
+
+        std::array<std::string, kPads> sources;
+        {
+            std::lock_guard<std::mutex> lock(editMutex_);
+            sources = customSource_;
+        }
+        const size_t cbase = out.size();
+        size_t ctotal = 8;
+        for (int pad = 0; pad < kPads; ++pad)
+            ctotal += 4 + sources[(size_t)pad].size();
+        out.resize(cbase + ctotal);
+        uint8_t* cp = out.data() + cbase;
+        std::memcpy(cp, "BDF1", 4);
+        cp[4] = 1; cp[5] = 0; cp[6] = 0; cp[7] = 0;
+        size_t coff = 8;
+        for (int pad = 0; pad < kPads; ++pad)
+        {
+            const std::string& src = sources[(size_t)pad];
+            const uint32_t len = (uint32_t)src.size();
+            cp[coff++] = (uint8_t)(len & 0xff);
+            cp[coff++] = (uint8_t)((len >> 8) & 0xff);
+            cp[coff++] = (uint8_t)((len >> 16) & 0xff);
+            cp[coff++] = (uint8_t)((len >> 24) & 0xff);
+            if (len > 0) std::memcpy(cp + coff, src.data(), len);
+            coff += len;
+        }
     }
 
     void loadExtraState(const uint8_t* data, size_t size) override
@@ -864,11 +1198,45 @@ private:
                 userKits_[(size_t)u][i].store(v, std::memory_order_relaxed);
             }
         }
+
+        const size_t kitEnd = 8 + n * 4u * 4u;
+        std::array<std::string, kPads> sources;
+        bool haveCustom = false;
+        if (size >= kitEnd + 8
+            && std::memcmp(data + kitEnd, "BDF1", 4) == 0
+            && data[kitEnd + 4] == 1)
+        {
+            size_t pos = kitEnd + 8;
+            bool ok = true;
+            for (int pad = 0; pad < kPads; ++pad)
+            {
+                if (pos + 4 > size) { ok = false; break; }
+                const uint32_t len = (uint32_t)data[pos] | ((uint32_t)data[pos + 1] << 8)
+                                   | ((uint32_t)data[pos + 2] << 16) | ((uint32_t)data[pos + 3] << 24);
+                pos += 4;
+                if (len > 16000 || pos + len > size) { ok = false; break; }
+                sources[(size_t)pad].assign((const char*)data + pos, len);
+                pos += len;
+            }
+            if (ok) haveCustom = true;
+        }
+        if (haveCustom)
+            setCustomSources(sources);
+        else
+            clearCustomSources();
+        loadEditBufferForPad(editPadIndex());
     }
 
     std::vector<FormulaEntry> bank_;
     std::vector<std::string> formulaNames_;
+    int customFormulaIndex_ = -1;
     FormulaEntry fallback_;
+    std::array<std::atomic<const CustomState*>, kPads> customState_ {};
+    std::array<std::vector<std::unique_ptr<CustomState>>, kPads> customStatePool_;
+    std::mutex editMutex_;
+    std::array<std::string, kPads> customSource_;
+    std::string editText_;
+    std::string editStatus_ { "LOAD or type, then APPLY" };
     std::vector<std::vector<float>> factoryKits_;
     std::array<std::array<std::atomic<float>, (size_t)kUserKitParams>, 4> userKits_ {};
     bytebeat::Lfo lfo_;

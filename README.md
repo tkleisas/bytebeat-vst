@@ -86,19 +86,21 @@ and Linux/Windows VST3:
 
 - **16 pads**, default MIDI notes 36–51 (the MPC's bank A). A **Note Base**
   master parameter shifts the mapping.
-- **Every pad has its own formula** from the built-in bank or a user `.bb` file,
-  plus level, pan, ±24 semitone tune, decay, choke group (Off/1–4),
-  One-shot/Hold mode and macros A–D.
+- **Every pad has its own formula** from the built-in bank, a user `.bb` file,
+  or an on-screen **EDIT** keyboard as a per-pad Custom formula, plus level,
+  pan, ±24 semitone tune, decay, choke group (Off/1–4), One-shot/Hold mode and
+  macros A–D.
 - **One-shot** pads gate for 2 ms and release over their Decay; **Hold** pads run
   until note-off. Choke groups fade the previous pad out in 5 ms.
 - **Six factory kits**: Init, Bytebeat Kit, Metal Kit, Acid Kit, Ambient Kit and
   Glitch Kit.
 - **Per-pad start offsets** and a shared LFO targeting them, sampled per pad
   hit or applied continuously.
-- **14 MPC UI tabs**: three pages per bank of four pads (formula/level/pan/tune,
+- **15 MPC UI tabs**: three pages per bank of four pads (formula/level/pan/tune,
   decay/choke/mode/A, macros B/C/D plus pad Start), a KIT page with factory/user
-  kit browser and four project-stored user slots, and a MASTER page with the
-  shared LFO. Each Q-Link column is one pad's four controls.
+  kit browser and four project-stored user slots, a MASTER page with the shared
+  LFO, and an EDIT page with the formula keyboard. Each Q-Link column is one
+  pad's four controls.
 - **VST3 editor**: 4×4 pad grid, per-pad formula menu and controls, master
   section, kit browser with Load/Save to four user slots, and a preview scope.
   The VST3 shares the factory kits with the MPC build.
@@ -149,7 +151,7 @@ Requires **MPC OS 3.10.1 or later** with **External Plugin Support** enabled:
 Plugin Support*, then restart the MPC app.
 
 1. Take `bytebeat-machine-0.5.0-mpc.zip` and/or
-   `bytebeat-drums-0.2.1-mpc.zip` from the release (or build them) and unzip.
+   `bytebeat-drums-0.3.0-mpc.zip` from the release (or build them) and unzip.
 2. Copy the whole `bokontep - VST - Bytebeat Machine` and/or
    `bokontep - VST - Bytebeat Drums` folder into a folder named exactly
    `VST2 Plugins` at the root of a USB drive, SD card, or the MPC's internal
@@ -172,12 +174,14 @@ turn **User Bank** on and step **User Slot**; the value text shows the file
 name. User files are scanned from `Content/Formulas/` when the plugin loads, so
 add files and reload the plugin (or restart the MPC app) after changing them.
 
-**Bytebeat Drums** has 14 tabs: three pages for each bank of four pads, plus a
-KIT page and MASTER. Pads 1–16 default to MIDI notes 36–51; play them from the
-hardware pads or the sequencer. Choose each pad's formula on its `P… F` page;
-select the pad bank's envelope/macro pages for decay, choke, mode and A–D. The
-KIT page loads factory/user kits and saves the current sound into User 1–4
-(project state). See [`drums/README.md`](drums/README.md) for the full mapping.
+**Bytebeat Drums** has 15 tabs: three pages for each bank of four pads, plus a
+KIT page, MASTER, and an EDIT page with a formula keyboard. Pads 1–16 default
+to MIDI notes 36–51; play them from the hardware pads or the sequencer. Choose
+each pad's formula on its `P… F` page; select the pad bank's envelope/macro
+pages for decay, choke, mode and A–D. The KIT page loads factory/user kits and
+saves the current sound into User 1–4 (project state). The EDIT page selects a
+pad, LOADs its formula, and applies a typed expression as that pad's Custom
+formula. See [`drums/README.md`](drums/README.md) for the full mapping.
 
 ### User formulas on the MPC
 
@@ -251,7 +255,7 @@ its source (the SDK build has no outside include path):
 ```bash
 cp -a ../drums/mpc "plugins/Bytebeat Drums"
 cp ../mpc/src/BytebeatCompile.h ../mpc/src/BytebeatVM.h \
-   ../mpc/src/BytebeatEngine.h ../mpc/src/BytebeatLfo.h ../mpc/src/FormulaLibrary.h \
+   ../mpc/src/BytebeatEngine.h ../mpc/src/BytebeatLfo.h ../mpc/src/EditKeys.h ../mpc/src/FormulaLibrary.h \
    "plugins/Bytebeat Drums/src/"
 python3 tools/build.py "plugins/Bytebeat Drums" --target all
 ```
@@ -471,7 +475,7 @@ formulas, user `.bb` files, MPC scripted UI, a VST3 editor with library/preview
 scope, and an optional QuickJS-NG JavaScript engine with Expression, Function
 and Script modes. Windows VST3 is built by CI.
 
-**Bytebeat Drums v0.2.1**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
+**Bytebeat Drums v0.3.0**: 16-pad MPC/desktop VST2 and Linux/Windows VST3 drum
 instrument with per-pad formulas, level/pan/tune/decay/choke/mode, per-pad start
 offsets, a shared start LFO, four macros, six shared factory kits, a 14-tab MPC
 UI and a 4×4 pad editor with kit browser and preview scope. Native VM only.
